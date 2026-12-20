@@ -1,5 +1,5 @@
-/* 塔羅模組:問題分析 → 推薦牌陣 → 洗牌、揀牌、翻牌 → 「零件 + 規則」組合解讀。
-   解讀內容喺 js/tarot-data.js(window.TAROT_DATA)。 */
+/* 塔羅模組：問題分析 → 推薦牌陣 → 洗牌、揀牌、翻牌 → 「零件 + 規則」組合解讀。
+   解讀內容喺 js/tarot-data.js（window.TAROT_DATA）。 */
 (function(){
 'use strict';
 const F = window.F, D = window.TAROT_DATA;
@@ -9,39 +9,74 @@ const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: 
 const r1 = x => Math.round(x * 10) / 10;
 
 /* ================= 牌陣 ================= */
+const WD = '日一二三四五六';
+function weekPos() {
+  const t = new Date(); t.setHours(12, 0, 0, 0);
+  return [0,1,2,3,4,5,6].map(i => { const d = new Date(t.getTime() + i * 864e5); return [`${i === 0 ? '今日 · ' : ''}${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`, 'day', undefined, i === 0 ? '今日' : `星期${WD[d.getDay()]}`]; });
+}
+function yearOf() { const t = new Date(); return t.getMonth() >= 10 ? t.getFullYear() + 1 : t.getFullYear(); }
+function yearPos() { return [['全年主題','theme'], ...[1,2,3,4,5,6,7,8,9,10,11,12].map(m => [`${m}月`, 'month'])]; }
 const SP = {
   single:   { name:'單張指引', d:'一張牌，睇清而家最需要知道嘅訊息。', pos:[['指引','main']] },
   yesno:    { name:'是非題', d:'一張牌，直接睇「會定唔會」嘅傾向。', pos:[['答案','out']] },
   ppf:      { name:'過去・現在・未來', d:'睇件事點樣一路發展落去。', pos:[['過去','past'],['現在','now'],['未來','fut']] },
-  feel:     { name:'佢對我嘅感覺', d:'對方點睇你、真實感受、會唔會行動。', pos:[['佢眼中嘅你','view'],['佢嘅真實感受','other'],['佢會唔會行動','act']] },
+  feel:     { name:'佢對我嘅感覺', d:'對方點睇你、可能嘅真實感受、會唔會行動。牌面反映嘅係能量同傾向，唔係事實判斷。', pos:[['佢眼中嘅你','view'],['佢嘅真實感受','other'],['佢會唔會行動','act']] },
+  ambig:    { name:'曖昧進展', d:'曖昧緊？睇吓而家嘅溫度、雙方投入同再行前一步會點。', pos:[['而家嘅溫度','now'],['你嘅心','self'],['佢嘅投入','other'],['再行前一步會點','out']] },
+  theirview:{ name:'佢點睇呢段關係', d:'睇對方對你、對你哋、對將來可能有嘅心態。牌面反映嘅係能量同傾向，唔係事實判斷。', pos:[['佢眼中嘅你','view'],['佢點睇你哋嘅關係','rel'],['佢對將來嘅想像','ofut']] },
+  confess:  { name:'我應唔應該表白', d:'你準備好未、時機啱唔啱、開口之後嘅走向。', pos:[['你準備好未','self'],['而家嘅時機','moment'],['開口之後','out']] },
   potential:{ name:'發展空間', d:'你、佢、關係基礎、阻礙同發展方向。', pos:[['你','self'],['佢','other'],['你哋嘅基礎','bond'],['阻礙','obs'],['發展方向','out']] },
   reunion:  { name:'復合機會', d:'分開原因、雙方現況、阻礙同結果。', pos:[['分開嘅原因','cause'],['你而家','self'],['佢而家','other'],['復合阻礙','obs'],['結果','out']] },
   next:     { name:'下一段感情', d:'單身或者想脫單時，睇下一個人同時機。', pos:[['而家嘅你','self','g'],['要放低嘅嘢','release'],['下一個人嘅特質','person'],['點樣遇到','meet'],['時機','time']] },
   choice:   { name:'二擇一', d:'兩條路各自會點，同埋牌嘅建議。', pos:[['現況','now'],['選擇一','choiceA'],['選擇二','choiceB'],['建議','adv']] },
   career:   { name:'工作事業', d:'現況、挑戰、優勢、建議同結果。', pos:[['現況','now'],['挑戰','obs'],['優勢','strength'],['建議','adv'],['結果','out']] },
+  week:     { name:'本週運勢', d:'由今日起七日，每日一張，睇吓邊日順、邊日要小心。', pos: weekPos },
+  year:     { name:'年度運勢', d:'一張全年主題，加十二個月每月一張。', pos: yearPos },
+  heal:     { name:'自我療癒', d:'傷口喺邊、要放低咩、乜嘢可以滋養你、療癒之後嘅你。', pos:[['傷口喺邊','wound'],['要放低嘅','release'],['滋養你嘅力量','heal','g'],['療癒之後嘅你','growth','g']] },
   celtic:   { name:'凱爾特十字', d:'十張牌，全面拆解一件複雜嘅事。', pos:[['現況','now'],['阻礙','obs'],['根源','root'],['過去','past'],['目標','goal'],['近未來','fut'],['你嘅態度','self'],['環境','env'],['希望與恐懼','hope'],['最終結果','out']] }
 };
-const SP_ORDER = ['single','yesno','ppf','feel','potential','reunion','next','choice','career','celtic'];
+const posOf = k => typeof SP[k].pos === 'function' ? SP[k].pos() : SP[k].pos;
+const GROUPS = [['感情', ['feel','ambig','theirview','confess','potential','reunion','next']], ['通用', ['single','yesno','ppf','choice','celtic']], ['運程・事業', ['week','year','career']], ['照顧自己', ['heal']]];
 const WT = { main:2, out:2, fut:1.5, now:1, self:1, bond:1, other:1, act:1, view:.7, obs:.7, goal:.7, strength:.7,
-  past:.5, cause:.5, hid:.5, root:.5, env:.5, person:.5, choiceA:.5, choiceB:.5, hope:.3, time:.3, release:0, meet:0, adv:0 };
+  past:.5, cause:.5, hid:.5, root:.5, env:.5, person:.5, choiceA:.5, choiceB:.5, hope:.3, time:.3, release:0, meet:0, adv:0,
+  rel:1, ofut:1.5, moment:1.5, day:.8, month:.8, theme:2, wound:.4, heal:1, growth:1.5 };
 const INTENT_N = { yesno:'是非題', when:'問時間', feel:'問心意', choice:'二擇一', how:'問做法', general:'整體運勢' };
 const ORI = rv => rv ? '逆位' : '正位';
+const RE_SINGLE = /單身|桃花|遇到|下一段|新對象|正緣|姻緣|脫單|識到|識人/;
+const RE_COUPLE = /拍拖|另一半|男朋友|女朋友|男友|女友|老公|老婆|伴侶|我哋|我們|結婚|同居|未婚夫|未婚妻|段關係/;
 
 function recommend(a) {
   if (a.empty) return 'single';
+  const q = a.q;
+  if (/本週|今個星期|呢個星期|這週|這星期|一週|呢週|下個星期|下星期|未來七日|今個禮拜|呢個禮拜|下個禮拜/.test(q)) return 'week';
+  if (/今年|明年|年度|全年|\d{4}\s*年|新一年|流年/.test(q)) return 'year';
   if (a.intent === 'choice') return 'choice';
   if (a.back) return 'reunion';
+  if (/療癒|療傷|放唔低|走出|失戀|好難過|好傷心|心痛|點樣放低|點放低|自愛|愛自己|好攰|唔開心/.test(q)) return 'heal';
+  if (q.length > 24 && /工作|事業|返工/.test(q) && /感情|拍拖|愛情/.test(q)) return 'celtic';
   if (a.topic === 'love') {
+    if (/表白|告白|講出口|示愛|講明|開口/.test(q)) return 'confess';
+    if (/點睇(我哋|我們|呢段|段|我同佢)|怎麼看(我們|這段)|對(我哋|我們|呢段)關係/.test(q)) return 'theirview';
+    if (/曖昧/.test(q)) return 'ambig';
     if (a.intent === 'feel') return 'feel';
-    if (/單身|桃花|遇到|下一段|新對象|正緣|脫單|識到|識人/.test(a.q) && a.about !== 'other') return 'next';
-    if (a.intent === 'yesno' && a.about === 'me' && a.q.length <= 12) return 'yesno';
+    if (RE_SINGLE.test(q) && a.about !== 'other') return 'next';
+    if (a.intent === 'yesno' && a.about === 'me' && q.length <= 12) return 'yesno';
     return 'potential';
   }
   if (a.intent === 'yesno') return 'yesno';
   if (['work','money','study'].includes(a.topic)) return 'career';
-  if (a.q.length > 40) return 'celtic';
+  if (q.length > 40) return 'celtic';
   return 'ppf';
 }
+function loveMode(a, key) {
+  if (a.topic !== 'love') return null;
+  if (key === 'reunion' || a.back) return 'back';
+  if (['ambig','confess','feel','theirview'].includes(key) || /曖昧|暗戀|表白|告白/.test(a.q)) return null;
+  if (key === 'next' || RE_SINGLE.test(a.q)) return 'single';
+  if (RE_COUPLE.test(a.q)) return 'couple';
+  return null;
+}
+const MODE_N = { single:'單身桃花', couple:'有伴・關係走向', back:'復合・前度' };
+
 
 /* ================= SVG 牌面 ================= */
 const C = { ink:'#3b2a4d', gold:'#c9973f', rose:'#c8576f', blue:'#4a6fa5', sun:'#e9b949', white:'#fffaf0', green:'#5f8f55', steel:'#8c97a8' };
@@ -230,13 +265,53 @@ const CSS = `
 @media(max-width:480px){#v-tarot .tz-it{grid-template-columns:52px minmax(0,1fr);gap:12px}#v-tarot .tz-th{width:52px}}
 `;
 
+const CSS2 = `
+#v-tarot .tz-sp{display:grid;gap:12px}
+#v-tarot .tz-grp{display:grid;gap:6px}
+#v-tarot .tz-grp>span{font-size:12px;color:var(--mute);letter-spacing:2px}
+#v-tarot .tz-slots.many{--cw:clamp(68px,20vw,96px);gap:14px 10px}
+#v-tarot .tz-slots.many .tz-lab{font-size:12px}
+#v-tarot .tz-ov{line-height:1.85;margin:0}
+#v-tarot .tz-combo{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+#v-tarot .tz-combo li{padding:10px 14px;border-radius:12px;background:var(--panel2);border-left:3px solid var(--rose);font-size:15px}
+#v-tarot .tz-ppl{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+#v-tarot .tz-ppl p{margin:.35em 0 0;font-size:15px}
+#v-tarot .tz-ppl p b{color:var(--rose);font-weight:500;margin-inline-end:6px}
+#v-tarot .tz-day{display:inline-block;margin-inline-start:6px;padding:1px 9px;border-radius:999px;font-size:12px;border:1px solid currentColor}
+#v-tarot .tz-day.up{color:var(--teal)}#v-tarot .tz-day.mid{color:var(--mute)}#v-tarot .tz-day.dn{color:var(--red)}
+#v-tarot .tz-tip{font-size:15px;color:var(--mute)}
+#v-tarot .tz-tip b{color:var(--gold);font-weight:500}
+#v-tarot .tz-advp{margin:0 0 8px}
+#v-tarot .tz-close{font-family:var(--serif);color:var(--mute);margin:10px 0 0}
+#v-tarot .tz-mode b{color:var(--rose)}
+`;
+
 /* ================= 解讀規則 ================= */
-const facetKey = (topic) => topic === 'love' ? 'l' : (topic === 'work' || topic === 'money') ? 'w' : 'g';
+const TOPIC_F = { love:'l', work:'w', money:'m', study:'s' };
 const kw2 = o => o.k.split('、').slice(0, 2).join('、');
-const first = s => String(s).split(/[。;]/)[0];
+const first = s => String(s).split(/[。；！？]/)[0];
 const O = d => d.card[d.rv ? 'r' : 'u'];
 const mult = c => 1 + (c.st - 1) * .25;
 const cname = d => `${d.card.n}（${ORI(d.rv)}）`;
+/* 有兩個版本嘅面向(g、l)按 d.vi 揀;其他冇就退返 w → g */
+const V = (o, k, d) => ((k === 'g' || k === 'l') && d && d.vi && o[k + '2']) ? o[k + '2'] : (o[k] || o.w || o.g);
+const MODE_T = ['out','fut','main','now','bond','obs','goal','rel','ofut','theme','moment','hope','month'];
+function fac(d, ctx, type) {
+  const o = O(d), t = type || d.type;
+  if (d.fk) return V(o, d.fk, d);
+  if (t === 'rel') return o.f;
+  if (t === 'ofut') return o.couple;
+  const k = TOPIC_F[ctx.topic] || 'g';
+  if (k === 'l' && ctx.mode && MODE_T.includes(t) && o[ctx.mode]) return o[ctx.mode];
+  return V(o, k, d);
+}
+/* 輪流揀句式,同一個位置類型喺同一次解讀入面唔會連續重複 */
+function pickT(ctx, key, arr) {
+  ctx.tc = ctx.tc || {};
+  const n = ctx.tc[key] = (ctx.tc[key] == null ? F.rnd(arr.length) : ctx.tc[key] + 1);
+  return arr[n % arr.length];
+}
+const pickR = arr => F.pick(arr);
 
 function timingText(d) {
   const c = d.card, s = D.suits[c.suit];
@@ -247,8 +322,8 @@ function timingText(d) {
   return t;
 }
 function timingLead(d) {
-  const c = d.card;
-  return `時間上，估計${D.speed[c.sp]}會見到進展${d.rv ? '，但逆位代表可能有延誤' : ''}。`;
+  const sp = D.speed[d.card.sp], rv = d.rv ? '，但逆位代表可能有延誤' : '';
+  return pickR([`時間上，估計${sp}會見到進展${rv}。`, `節奏嚟講，大約${sp}會有動靜${rv}。`, `如果要估時間，${sp}係比較可能嘅窗口${rv}。`]);
 }
 const ACTIVE = ['M0','M1','M7','M10','M16','M19','M20'], PASSIVE = ['M2','M9','M12','S2','S4','P4','P7','C4','C7','M18'];
 function actScore(d) {
@@ -262,48 +337,67 @@ function actScore(d) {
 }
 function actLead(d) {
   const s = actScore(d);
-  if (s >= 1.6) return '牌面帶住主動、向前嘅能量，佢有機會喺短期內行動，或者主動搵你。';
-  if (s >= .4) return '佢有意思，但會先觀望一下，未必第一時間行動；你畀少少訊號會有幫助。';
-  if (s >= -.6) return '佢暫時偏向被動，心入面有顧慮，要等時機或者由你推一推。';
-  return '暫時唔太似會主動，佢有自己嘅顧慮或者未準備好，唔好將希望全部押喺佢身上。';
+  if (s >= 1.6) return pickR(['牌面帶住主動、向前嘅能量，佢有機會喺短期內行動，或者主動搵你。', '呢張牌好有推進力，佢唔似會一直企喺原地，有機會好快有動作。']);
+  if (s >= .4) return pickR(['佢有意思，但會先觀望一下，未必第一時間行動；你畀少少訊號會有幫助。', '佢唔係冇心，只係想睇清楚先郁；一個輕鬆嘅邀請可能就係佢等緊嘅台階。']);
+  if (s >= -.6) return pickR(['佢暫時偏向被動，心入面有顧慮，要等時機或者由你推一推。', '短期內佢未必會主動，牌面見到佢有啲猶豫，未搵到行動嘅理由。']);
+  return pickR(['暫時唔太似會主動，佢有自己嘅顧慮或者未準備好，唔好將希望全部押喺佢身上。', '牌面見唔到明顯嘅行動力，與其等佢，不如將注意力放返自己身上。']);
 }
 
+/* 每種位置 2–3 個句式。k 關鍵字、x 面向內容 */
+const TPL = {
+  past: [(k, x) => `過去嘅「${k}」仲影響緊而家。${x}`, (k, x) => `回望過去，「${k}」係呢件事嘅底色。${x}`, (k, x) => `之前經歷過嘅「${k}」，到而家都仲有餘波。${x}`],
+  cause: [(k, x) => `當時分開，核心原因同「${k}」有關。${x}`, (k, x) => `分開嘅種子，早喺「${k}」嗰度埋咗。${x}`],
+  now: [(k, x) => `而家你處於「${k}」嘅狀態。${x}`, (k, x) => `眼前嘅形勢係「${k}」。${x}`, (k, x) => `呢一刻嘅能量係「${k}」。${x}`],
+  fut: [(k, x) => `接落嚟嘅發展會帶住「${k}」嘅色彩。${x}`, (k, x) => `短期內，「${k}」會越嚟越明顯。${x}`, (k, x) => `再行落去，你會遇到「${k}」。${x}`],
+  out: [(k, x) => `如果維持而家嘅方向，最可能嘅走向係「${k}」。${x}`, (k, x) => `照而家咁發展，結果會傾向「${k}」。${x}`, (k, x) => `呢條路行到尾，見到嘅係「${k}」。${x}`],
+  self: [(k, x) => `你喺呢件事入面嘅狀態係「${k}」。${x}`, (k, x) => `你自己帶住「${k}」嘅能量。${x}`, (k, x) => `講返你自己：「${k}」係你而家嘅寫照。${x}`],
+  bond: [(k, x) => `你哋之間嘅基礎係「${k}」。${x}`, (k, x) => `連住你哋嘅，係「${k}」。${x}`],
+  root: [(k, x) => `件事嘅深層根源係「${k}」，表面未必睇得到。${x}`, (k, x) => `追溯返最底，問題嘅根喺「${k}」。${x}`],
+  hid: [(k, x) => `表面睇唔到嘅因素係「${k}」。${x}`, (k, x) => `暗湧入面，藏住「${k}」。${x}`],
+  goal: [(k, x) => `你意識上追求嘅係「${k}」。${x}`, (k, x) => `你心目中想去到嘅位置，係「${k}」。${x}`],
+  env: [(k, x) => `身邊嘅人同環境帶住「${k}」嘅能量。${x}`, (k, x) => `外在環境嘅氣氛係「${k}」。${x}`],
+  ofut: [(k, x) => `講到將來，佢嘅想像可能帶住「${k}」嘅色彩。${x}`, (k, x) => `牌面反映佢對你哋將來嘅期望，同「${k}」有關。${x}`],
+  wound: [(k, x) => `你嘅傷口同「${k}」有關。${x}`, (k, x) => `令你痛嘅地方，係「${k}」。${x}`],
+  day: [(k, x) => `呢日嘅關鍵字係「${k}」。${x}`, (k, x) => `呢日帶住「${k}」嘅能量。${x}`, (k, x) => `「${k}」會係呢日嘅主調。${x}`, (k, x) => `呢日特別留意「${k}」。${x}`],
+  month: [(k, x) => `呢個月嘅主調係「${k}」。${x}`, (k, x) => `呢個月會遇到「${k}」嘅能量。${x}`, (k, x) => `「${k}」係呢個月嘅關鍵字。${x}`, (k, x) => `呢個月嘅氣氛偏向「${k}」。${x}`]
+};
+
 function framed(d, ctx) {
-  const o = O(d), t = d.type, fk = d.fk || facetKey(ctx.topic), fac = o[fk], k = kw2(o), c = d.card;
+  const o = O(d), t = d.type, k = kw2(o), c = d.card, x = fac(d, ctx);
+  if (TPL[t]) return pickT(ctx, t, TPL[t])(k, x);
   switch (t) {
-    case 'main': return `呢張牌就係你而家最需要聽嘅訊息：「${k}」。${fac}${fk !== 'g' ? o.g : ''}`;
-    case 'past': return `過去嘅「${k}」仲影響緊而家。${fac}`;
-    case 'cause': return `當時分開，核心原因同「${k}」有關。${fac}`;
-    case 'now': return `而家你處於「${k}」嘅狀態。${fac}`;
-    case 'fut': return `接落嚟嘅發展會帶住「${k}」嘅色彩。${fac}`;
-    case 'out': return `如果維持而家嘅方向，最可能嘅走向係「${k}」。${fac}`;
-    case 'self': return `你喺呢件事入面嘅狀態係「${k}」。${fac}`;
-    case 'other': return `佢心入面係「${k}」嘅狀態。${o.f}`;
-    case 'view': return `喺佢眼中，你帶住「${k}」嘅氣質；${o.v >= .5 ? '呢個印象整體係正面、吸引嘅。' : o.v <= -.5 ? '呢個印象有啲複雜，佢未必睇得清真正嘅你。' : '佢對你嘅印象仲喺度形成緊。'}${o.f}`;
+    case 'main': {
+      const tk = TOPIC_F[ctx.topic] || 'g';
+      const extra = tk === 'l' && ctx.mode ? V(o, 'l', d) : tk !== 'g' ? V(o, 'g', d) : '';
+      return pickT(ctx, t, [`呢張牌就係你而家最需要聽嘅訊息：「${k}」。`, `牌面畀你嘅關鍵字係「${k}」。`, `抽到呢張，重點落喺「${k}」。`]) + x + extra;
+    }
+    case 'other': return pickT(ctx, t, [`牌面反映佢心入面係「${k}」嘅狀態。`, `佢嗰邊嘅能量係「${k}」。`, `從牌面睇，佢可能處於「${k}」。`]) + o.f;
+    case 'view': return pickT(ctx, t, [`喺佢眼中，你帶住「${k}」嘅氣質；`, `佢望你嘅時候，見到嘅可能係「${k}」；`]) + (o.v >= .5 ? '呢個印象整體係正面、吸引嘅。' : o.v <= -.5 ? '呢個印象有啲複雜，佢未必睇得清真正嘅你。' : '佢對你嘅印象仲喺度形成緊。') + o.f;
     case 'act': return `${actLead(d)}${o.f}`;
-    case 'bond': return `你哋之間嘅基礎係「${k}」。${fac}`;
-    case 'obs': return (o.v > 0 ? `正面牌落喺阻礙位，意思係「${k}」呢方面用得太盡，或者被你忽略咗，反而變成卡位。` : `呢度就係卡住你嘅地方：「${k}」。`) + fac;
-    case 'adv': return `${o.a}呢張牌嘅能量係「${k}」，試下將佢帶入你嘅行動入面。`;
-    case 'root': return `件事嘅深層根源係「${k}」，表面未必睇得到。${o.g}`;
-    case 'hid': return `表面睇唔到嘅因素係「${k}」。${o.g}`;
-    case 'goal': return `你意識上追求嘅係「${k}」。${fac}`;
-    case 'env': return `身邊嘅人同環境帶住「${k}」嘅能量。${fac}`;
-    case 'hope': return `你心底嘅期望（或者擔心）同「${k}」有關；${o.v >= 0 ? '呢份期望係健康嘅，可以成為動力。' : '呢份可能更多係恐懼，未必會真係發生。'}${o.g}`;
-    case 'strength': return o.v >= 0 ? `你可以倚靠嘅係「${k}」。${fac}` : `呢張牌落喺優勢位但能量偏弱，代表你嘅優勢要喺克服「${k}」嘅過程入面練出嚟。${o.a}`;
-    case 'release': return `你要放低嘅，同「${k}」有關。${o.v > .5 ? '即使係正面嘅牌，落喺呢度都代表你可能太依賴呢種狀態，要學識放手。' : ''}${o.l}`;
+    case 'rel': return pickT(ctx, t, [`牌面反映佢對你哋關係嘅感覺帶住「${k}」。`, `喺佢心入面，呢段關係可能似「${k}」。`]) + x;
+    case 'obs': return (o.v > 0 ? pickT(ctx, 'obsP', [`正面牌落喺阻礙位，意思係「${k}」呢方面用得太盡，或者被你忽略咗，反而變成卡位。`, `「${k}」本身係好嘢，但而家佢可能變成你嘅盲點。`]) : pickT(ctx, 'obsN', [`呢度就係卡住你嘅地方：「${k}」。`, `最大嘅阻力嚟自「${k}」。`])) + x;
+    case 'adv': return o.v >= 0 ? pickT(ctx, t, [`${o.a}呢張牌嘅能量係「${k}」，試下將佢帶入你嘅行動入面。`, `牌面嘅建議好具體：${o.a}`, `「${k}」就係你而家可以用嘅力量。${o.a}`]) : pickT(ctx, 'advN', [`呢張牌提醒你留意「${k}」嘅陷阱。${o.a}`, `牌面嘅建議係先避開「${k}」：${o.a}`]);
+    case 'hope': return pickT(ctx, t, [`你心底嘅期望（或者擔心）同「${k}」有關；`, `你最想見到、亦最怕見到嘅，都圍繞住「${k}」；`]) + (o.v >= 0 ? '呢份期望係健康嘅，可以成為動力。' : '呢份可能更多係恐懼，未必會真係發生。') + V(o, 'g', d);
+    case 'strength': return o.v >= 0 ? pickT(ctx, t, [`你可以倚靠嘅係「${k}」。`, `你手上最好用嘅牌，係「${k}」。`]) + x : `呢張牌落喺優勢位但能量偏弱，代表你嘅優勢要喺克服「${k}」嘅過程入面練出嚟。${o.a}`;
+    case 'release': return pickT(ctx, t, [`你要放低嘅，同「${k}」有關。`, `要清走嘅舊嘢，係「${k}」。`]) + (o.v > .5 ? '即使係正面嘅牌，落喺呢度都代表你可能太依賴呢種狀態，要學識放手。' : V(o, 'g', d)) + `具體嚟講，要放低嘅係：${o.warn}`;
+    case 'heal': return o.v >= 0 ? pickT(ctx, t, [`可以滋養你嘅，係「${k}」嘅力量。`, `你嘅藥，就喺「${k}」入面。`]) + `${o.a}${x}` : `呢張牌落喺滋養位但能量偏弱，提醒你而家用緊嘅自我安慰方式未必真係幫到你：${o.warn}${o.a}`;
+    case 'growth': return O(d).v >= 0 ? pickT(ctx, t, [`療癒之後，你會帶住「${k}」嘅狀態行落去。`, `行過呢段路，你會擁有「${k}」嘅力量。`]) + x : pickT(ctx, 'growthN', [`呢張牌提醒你，療癒之後要小心唔好跌返入「${k}」嘅模式。`, `下一段路要留意「${k}」，佢係你要過嘅最後一關。`]) + x;
+    case 'moment': return pickT(ctx, t, [`而家嘅時機帶住「${k}」嘅能量；`, `呢一刻嘅氣氛係「${k}」；`]) + (o.v >= .5 ? '氣氛有利開口。' : o.v <= -.5 ? '時機仲未完全成熟。' : '時機一般，要靠你營造。') + x;
+    case 'theme': return pickT(ctx, t, [`全年嘅主題係「${k}」。`, `呢一年貫穿始終嘅課題係「${k}」。`]) + `${V(o, 'g', d)}${ctx.topic !== 'general' ? x : ''}`;
     case 'person': {
-      const lead = c.court ? `下一個人可能係${D.court[c.num].person}，性格${D.courtSuit[c.suit]}。`
+      const p = c.person;
+      const lead = p ? `下一個人可能係${p.who}${p.look}`
         : c.suit === 'major' ? `下一個人身上有「${k}」嘅特質，佢嘅出現可能同你人生一個轉折有關。`
         : `下一個人身上有「${k}」嘅特質，佢比較重視${D.suits[c.suit].domain.split('、').slice(0, 2).join('同')}。`;
-      return lead + o.l;
+      return lead + (p ? p.love : o.single);
     }
-    case 'meet': return `${D.meet[c.suit]}${o.a}`;
+    case 'meet': return `${D.meet[c.suit]}${o.single}`;
     case 'time': return timingText(d);
-    case 'choiceA': case 'choiceB': return `揀「${ctx.names[t === 'choiceA' ? 0 : 1]}」嘅話，會遇到「${k}」嘅能量。${fac}`;
-    default: return fac;
+    case 'choiceA': case 'choiceB': return pickT(ctx, 'choice', [`揀「${ctx.names[t === 'choiceA' ? 0 : 1]}」嘅話，會遇到「${k}」嘅能量。`, `「${ctx.names[t === 'choiceA' ? 0 : 1]}」呢條路嘅關鍵字係「${k}」。`]) + x;
+    default: return x;
   }
 }
-const SHOW_WARN = ['obs','out','fut','main','now','choiceA','choiceB','release','cause'];
+const SHOW_WARN = ['obs','out','fut','main','now','choiceA','choiceB','cause','moment','wound'];
 
 function score(draws, types) {
   let s = 0, w = 0;
@@ -317,23 +411,59 @@ function drivers(draws, types) {
     .sort((a, b) => b.x - a.x).slice(0, 2).map(x => x.d);
 }
 const YN = [[/會唔會|會不會/,'會','唔會'],[/應唔應該|應不應該/,'應該','唔應該'],[/可唔可以|可不可以|能否|得唔得|能不能/,'可以','未必可以'],[/有冇|有沒有/,'有','暫時冇'],[/係咪|是不是|是否/,'係','唔係'],[/值唔值得/,'值得','未必值得'],[/成唔成功|順唔順利/,'順利','未必順利']];
+const dayV = d => O(d).v * mult(d.card);
+const dayTag = d => { const v = dayV(d); return v >= .8 ? ['up','順'] : v <= -.8 ? ['dn','留神'] : ['mid','平穩']; };
 
 function leadAnswer(ctx, draws) {
-  const a = ctx.a, tp = a.topic === 'general' ? '事情' : `${F.TOPIC[a.topic]}方面`;
+  const a = ctx.a, tp = a.topic === 'general' ? '件事' : `${F.TOPIC[a.topic]}方面`;
   const sAll = score(draws), L = level(sAll);
-  const because = ds => ds.length ? `主要睇${ds.map(d => `「${d.pos}」嘅${cname(d)}`).join('同')}。` : '';
+  const because = ds => ds.length ? pickR(['主要睇', '關鍵在於', '判斷主要嚟自']) + `${ds.map(d => `「${d.pos}」嘅${cname(d)}`).join('同')}。` : '';
   let lead = '', sub = '', drv = drivers(draws);
-  const intent = a.intent;
-  if (intent === 'yesno') {
-    const p = YN.find(x => x[0].test(a.q)) || [null,'係','唔係'];
-    lead = { 2:`答案傾向「${p[1]}」，而且訊號幾清楚。`, 1:`答案傾向「${p[1]}」，但要你配合先會成事。`, 0:'答案未定：而家係一半一半，關鍵在於你接落嚟點做。', '-1':`答案傾向「${p[2]}」，至少以目前嘅狀態嚟講未係時候。`, '-2':`答案傾向「${p[2]}」，牌面提醒你要有心理準備。` }[L];
-    sub = because(drv);
-  } else if (intent === 'feel') {
-    const T = ['other','view','act'], has = draws.some(d => T.includes(d.type));
+  const key = ctx.key, intent = a.intent;
+  if (key === 'week' || key === 'year') {
+    const list = key === 'year' ? draws.slice(1) : draws;
+    const sorted = list.slice().sort((x, y) => dayV(y) - dayV(x));
+    const best = sorted.slice(0, key === 'year' ? 2 : 1), worst = sorted[sorted.length - 1];
+    const adj = { 2:'幾順', 1:'偏順', 0:'有起有落', '-1':'有少少阻力', '-2':'比較辛苦' }[L];
+    const nm = d => d.short || d.pos;
+    const bestS = best.map(nm).join('同');
+    const worstS = dayV(worst) < -.3 ? `；要留神嘅係${nm(worst)}` : '，冇特別難行嘅日子';
+    if (key === 'week') lead = pickR([`呢七日整體${adj}，最順嘅係${bestS}${worstS}。`, `未來一週${adj}：${bestS}最有利${worstS}。`]);
+    else { const th = draws[0]; lead = pickR([`${ctx.year} 年嘅主題係「${kw2(O(th))}」，整體${adj}；最旺嘅係${bestS}${worstS}。`, `${ctx.year} 年圍繞「${kw2(O(th))}」展開，${adj}；${bestS}最值得把握${worstS}。`]); drv = [th]; }
+    sub = key === 'week' ? `標住「順」嘅日子適合推進重要嘅事，「留神」嗰日就慢少少、穩陣啲。` : `${because([draws[0]])}每個月嘅牌可以當成嗰個月嘅提示，到時翻返出嚟睇。`;
+    if (key === 'week') drv = best.concat(worst);
+    return { lead, sub, s: sAll, drv };
+  }
+  if (key === 'confess') {
+    const s = score(draws, ['self','moment','out']);
+    lead = pickR({ 2:['牌面支持你開口：你準備好咗，時機亦唔錯。','可以講！呢個係一個幾適合表白嘅時刻。'], 1:['可以考慮講，但先鋪排好氣氛同時機，唔好太急。','傾向可以開口，揀一個輕鬆、私人嘅場合會更好。'], 0:['而家講或者唔講都未見明顯優勢，先拉近距離再決定。','未到最佳時機，可以先多啲相處，留意對方嘅反應。'], '-1':['暫時唔建議急住表白，先處理好心入面嘅顧慮，或者等時機成熟。','而家開口阻力較大，可以先做朋友、建立信任。'], '-2':['牌面唔支持而家表白，先照顧好自己，等形勢清楚啲。','而家開口好容易令你受傷，暫時放慢腳步。'] }[level(s)]);
+    drv = drivers(draws, ['moment','out']); sub = because(drv) + '牌面講嘅係時機同能量，對方點回應始終係佢嘅選擇。';
+    return { lead, sub, s, drv };
+  }
+  if (key === 'heal') {
+    lead = pickR({ 2:['你嘅療癒已經上咗軌道，傷口會慢慢變成你嘅力量。','你比你想像中更有復原力，最難嘅部分已經行過。'], 1:['你正喺度好轉，雖然仲有痛，但方向係啱嘅。','療癒開始見效，繼續對自己好啲。'], 0:['療癒需要時間，你而家行緊中間嗰段路。','傷口唔會一夜好返，你而家需要嘅係耐性同溫柔。'], '-1':['傷口仲好新鮮，而家最重要係對自己溫柔，唔使逼自己好返。','你仲喺好痛嘅階段，先容許自己難過。'], '-2':['你而家承受緊好多，先照顧好最基本嘅自己：瞓覺、食飯、有人陪。','呢段時間好難捱，唔使一個人頂，搵信任嘅人傾。'] }[L]);
+    const g = draws.find(d => d.type === 'heal'); drv = g ? [g] : drv; sub = because(drv);
+    return { lead, sub, s: sAll, drv };
+  }
+  if (key === 'ambig') {
+    const s = score(draws, ['now','other','out']);
+    lead = pickR({ 2:['曖昧有好大機會升溫，你哋之間嘅火花似係雙向嘅。','呢段曖昧好有潛力，再行前一步，好可能會有好結果。'], 1:['曖昧有進展嘅空間，但需要有人主動多少少。','你哋之間有溫度，慢慢加柴，火會燒得起。'], 0:['曖昧停喺原地，未見明顯升溫或者降溫，關鍵在下一步點行。','而家係半冷半熱，要靠互動先睇得清。'], '-1':['曖昧暫時有阻力，可能有一方未準備好，唔好太快投入晒。','溫度有啲回落，先觀察多陣，唔好一個人加速。'], '-2':['牌面見到曖昧有冷卻嘅跡象，先保護好自己嘅心。','呢段曖昧而家唔太順，與其等，不如將注意力放返自己身上。'] }[level(s)]);
+    drv = drivers(draws, ['now','other','out']); sub = because(drv);
+    return { lead, sub, s, drv };
+  }
+  if (intent === 'feel' || key === 'feel' || key === 'theirview') {
+    const T = ['other','view','act','rel','ofut'], has = draws.some(d => T.includes(d.type));
     const s = has ? score(draws, T) : sAll; drv = drivers(draws, has ? T : null);
-    lead = { 2:'佢對你係有好感嘅，而且感覺幾強烈。', 1:'佢對你有好感，但仲有啲保留，未必完全表露出嚟。', 0:'佢對你嘅感覺仲未定型：有興趣，但都有顧慮。', '-1':'佢而家對你嘅感覺偏冷淡，或者心入面有結未解。', '-2':'佢而家對你嘅心思唔多，或者有好大嘅心結，暫時唔好期望太高。' }[level(s)];
-    const od = draws.find(d => d.type === 'other') || drv[0];
+    lead = pickR({ 2:['佢對你係有好感嘅，而且感覺幾強烈。','牌面反映佢對你嘅心意好明顯，係正面而溫暖嘅。'], 1:['佢對你有好感，但仲有啲保留，未必完全表露出嚟。','佢心入面有你，只係表達得比較含蓄。'], 0:['佢對你嘅感覺仲未定型：有興趣，但都有顧慮。','佢嘅心意企喺中間，好感同猶豫都有。'], '-1':['佢而家對你嘅感覺偏冷淡，或者心入面有結未解。','牌面見到佢有距離感，可能有顧慮未放低。'], '-2':['佢而家對你嘅心思唔多，或者有好大嘅心結，暫時唔好期望太高。','牌面反映佢暫時未有空間畀呢段關係，先照顧好你自己。'] }[level(s)]);
+    const od = draws.find(d => d.type === 'other' || d.type === 'rel') || drv[0];
     sub = od ? `${because([od])}${first(O(od).f)}。` : '';
+    sub += '（牌面反映嘅係能量同傾向，佢真正點諗，始終要靠溝通先知。）';
+    return { lead, sub, s, drv };
+  }
+  if (intent === 'yesno') {
+    const p = YN.find(x => x[0].test(a.q)) || [null,'係','唔係'], y = p[1], n = p[2];
+    lead = pickR({ 2:[`答案傾向「${y}」，而且訊號幾清楚。`, `牌面清楚咁講「${y}」。`, `傾向係「${y}」，而且能量好足。`], 1:[`答案傾向「${y}」，但要你配合先會成事。`, `大方向係「${y}」，不過仲有變數，要你出手。`, `偏向「${y}」，但唔係坐定定就會發生。`], 0:['答案未定：而家係一半一半，關鍵在於你接落嚟點做。', '牌面企喺中間，會唔會成事，取決於之後嘅選擇。'], '-1':[`答案傾向「${n}」，至少以目前嘅狀態嚟講未係時候。`, `暫時偏向「${n}」，時機同條件都未到。`, `牌面偏向「${n}」，唔係永遠唔得，而係而家未啱。`], '-2':[`答案傾向「${n}」，牌面提醒你要有心理準備。`, `答案比較清楚係「${n}」，與其硬推，不如保護好自己。`] }[L]);
+    sub = because(drv);
   } else if (intent === 'when') {
     const td = draws.find(d => d.type === 'time') || draws.find(d => d.type === 'out') || draws.find(d => d.type === 'fut') || draws.find(d => d.type === 'main') || draws[draws.length - 1];
     lead = timingLead(td); drv = [td];
@@ -344,59 +474,74 @@ function leadAnswer(ctx, draws) {
       const sa = O(A).v * mult(A.card), sb = O(B).v * mult(B.card), [na, nb] = ctx.names;
       drv = [A, B];
       if (Math.abs(sa - sb) < .5) lead = sa < 0 && sb < 0 ? `兩個選擇都有難度，分別唔大：「${na}」偏向「${kw2(O(A))}」，「${nb}」偏向「${kw2(O(B))}」。` : `兩個選擇差唔多，分別在於：「${na}」偏向「${kw2(O(A))}」，「${nb}」偏向「${kw2(O(B))}」，睇你重視邊樣。`;
-      else { const [w, l, wd, ld] = sa > sb ? [na, nb, A, B] : [nb, na, B, A]; lead = sa < 0 && sb < 0 ? `兩個選擇都唔易行，相對嚟講「${w}」嘅代價細啲。` : `「${w}」比較順，牌面喺嗰邊帶住「${kw2(O(wd))}」嘅能量；「${l}」就偏向「${kw2(O(ld))}」。`; }
+      else { const [w, l, wd, ld] = sa > sb ? [na, nb, A, B] : [nb, na, B, A]; lead = sa < 0 && sb < 0 ? `兩個選擇都唔易行，相對嚟講「${w}」嘅代價細啲。` : pickR([`「${w}」比較順，牌面喺嗰邊帶住「${kw2(O(wd))}」嘅能量；「${l}」就偏向「${kw2(O(ld))}」。`, `相比之下，「${w}」嘅能量好啲（${kw2(O(wd))}），「${l}」就要面對「${kw2(O(ld))}」。`]); }
       sub = because([A, B]);
     } else {
       lead = { 2:'整體好正面，你心入面傾向嗰邊值得放膽去試。', 1:'整體偏正面，不過要比較兩個選擇，最好用「二擇一」牌陣再抽一次。', 0:'而家未見明顯傾向，建議用「二擇一」牌陣分開睇兩條路。', '-1':'整體有阻力，揀之前要諗清楚代價；可以用「二擇一」牌陣再比較。', '-2':'整體牌面偏辛苦，兩邊都要小心，先唔好急住決定。' }[L];
       sub = because(drv);
     }
   } else if (intent === 'how') {
-    const ad = draws.find(d => d.type === 'adv') || draws.find(d => d.type === 'meet') || draws.find(d => d.type === 'out') || draws.find(d => d.type === 'main') || draws[draws.length - 1];
-    lead = `牌面建議你：${first(O(ad).a)}。`; drv = [ad]; sub = because([ad]);
+    const ad = draws.find(d => d.type === 'adv') || draws.find(d => d.type === 'heal') || draws.find(d => d.type === 'out') || draws.find(d => d.type === 'main') || draws[draws.length - 1];
+    const f1 = first(O(ad).a);
+    lead = pickR([`牌面建議你：${f1}。`, `最好嘅做法係：${f1}。`, `第一步可以係：${f1}。`]); drv = [ad]; sub = because([ad]);
   } else {
-    lead = { 2:`整體好正面：${tp}順勢向好，值得積極去做。`, 1:`整體偏向正面，${tp}會慢慢好轉，但要你主動推一推。`, 0:`整體有好有壞，${tp}而家處於轉折位，走向取決於你嘅選擇。`, '-1':`整體有阻力，${tp}暫時唔算順，需要調整策略同耐性。`, '-2':`整體牌面偏辛苦，${tp}正經歷考驗，先穩住自己最重要。` }[L];
+    lead = pickR({ 2:[`整體好正面：${tp}順勢向好，值得積極去做。`, `牌面相當光，${tp}有好強嘅順風，放膽去推。`, `好消息：${tp}嘅能量好順，你踏出去會有回應。`], 1:[`整體偏向正面，${tp}會慢慢好轉，但要你主動推一推。`, `${tp}有好嘅苗頭，只要你肯郁，會越行越順。`, `方向係啱嘅，${tp}需要少少耐性同主動。`], 0:[`整體有好有壞，${tp}而家處於轉折位，走向取決於你嘅選擇。`, `${tp}未定型，好壞參半，關鍵係你接落嚟點做。`, `牌面企喺中間，${tp}可以向好亦可以向差，主動權喺你手。`], '-1':[`整體有阻力，${tp}暫時唔算順，需要調整策略同耐性。`, `${tp}而家有啲逆風，唔係唔得，而係要換個方法。`, `牌面偏緊，${tp}要慢少少、穩陣啲。`], '-2':[`整體牌面偏辛苦，${tp}正經歷考驗，先穩住自己最重要。`, `${tp}而家係一段難行嘅路，先照顧好自己，再諗下一步。`] }[L]);
     sub = because(drv);
   }
   return { lead, sub, s: sAll, drv };
 }
 
-function overall(draws) {
-  const n = draws.length, out = [];
+function overall(draws, ctx) {
+  const n = draws.length, love = ctx.topic === 'love';
+  const para = [], notes = [], people = [];
   const maj = draws.filter(d => d.card.suit === 'major').length;
   const cnt = { major: maj }; D.suitOrder.forEach(s => cnt[s] = draws.filter(d => d.card.suit === s).length);
   if (n >= 3) {
-    if (maj === 0) out.push('冇大牌：件事主要喺你日常控制範圍之內，靠你嘅選擇同行動就改變得到。');
-    else if (maj / n >= .5) out.push(`大牌佔咗 ${maj} 張：呢件事牽涉人生較大嘅課題，有啲發展唔完全由你控制，要順勢而行。`);
-    else out.push(`有 ${maj} 張大牌：有重要嘅轉折，但大部分細節仍然由你決定。`);
-  } else if (maj) out.push('抽到大牌：呢件事唔係小事，背後有較大嘅課題，牽涉你人生某個階段嘅方向。');
-  if (n <= 2) draws.forEach(d => { if (d.card.suit !== 'major') { const s = D.suits[d.card.suit]; out.push(`${d.card.n}係${s.name}牌（${s.el}元素），主${s.domain}：答案同呢方面最有關。`); } });
-  if (n === 1) out.push(draws[0].rv ? '逆位：能量受阻、延遲或者向內，要先處理內在嘅卡位，事情先會流動。' : '正位：能量直接、順暢咁表現出嚟，牌面講嘅嘢比較快應驗。');
+    if (maj === 0) para.push('牌陣入面冇大牌，件事主要喺你日常控制範圍之內，靠你嘅選擇同行動就改變得到。');
+    else if (maj / n >= .5) para.push(`大牌佔咗 ${maj} 張，呢件事牽涉人生較大嘅課題，有啲發展唔完全由你控制，要順勢而行。`);
+    else para.push(`牌陣有 ${maj} 張大牌，代表有重要嘅轉折，但大部分細節仍然由你決定。`);
+  } else if (maj) para.push('抽到大牌，呢件事唔係小事，背後牽涉你人生某個階段嘅方向。');
+  if (n <= 2) draws.forEach(d => { if (d.card.suit !== 'major') { const s = D.suits[d.card.suit]; para.push(`${d.card.n}屬於${s.name}（${s.el}元素），主${s.domain}，答案同呢方面最有關。`); } });
+  if (n === 1) para.push(draws[0].rv ? '佢係逆位，能量受阻、延遲或者向內，要先處理內在嘅卡位，事情先會流動。' : '佢係正位，能量直接、順暢咁表現出嚟，牌面講嘅嘢會比較快見到。');
   const ms = D.suitOrder.map(s => [s, cnt[s]]).sort((a, b) => b[1] - a[1]);
-  if (ms[0][1] >= 2 && ms[0][1] > ms[1][1]) { const s = D.suits[ms[0][0]]; out.push(`${s.name}最多（${ms[0][1]} 張，${s.el}元素，主${s.domain}）：${s.advice}`); }
-  else if (n >= 4) { const miss = D.suitOrder.filter(s => !cnt[s]).map(s => D.suits[s].name); if (miss.length === 1) out.push(`冇${miss[0]}牌：${{ 權杖:'行動同熱情未夠，可能要主動啲。', 聖杯:'感受層面講得少，可能忽略咗心入面真正嘅需要。', 寶劍:'少咗理性分析同溝通，決定前要諗清楚。', 錢幣:'實際層面（錢、時間、安排）未有着落。' }[miss[0]]}`); }
+  const top = ms[0];
+  if (top[1] >= 3 && top[1] > ms[1][1] && (n <= 7 || top[1] / n >= .35)) para.push(D.suitMany[top[0]][love ? 'l' : 't'].replace(/^(.+?)特別多：/, `$1特別多（${top[1]} 張），`));
+  else if (top[1] >= 2 && top[1] > ms[1][1]) { const s = D.suits[top[0]]; para.push(`${s.name}牌最多（${top[1]} 張，${s.el}元素），件事嘅重心喺${s.domain}。${s.advice}`); }
+  else if (n >= 4) { const miss = D.suitOrder.filter(s => !cnt[s]).map(s => D.suits[s].name); if (miss.length === 1) para.push(`牌陣冇${miss[0]}牌，${{ 權杖:'行動同熱情未夠，可能要主動啲。', 聖杯:'感受層面講得少，可能忽略咗心入面真正嘅需要。', 寶劍:'少咗理性分析同溝通，決定前要諗清楚。', 錢幣:'實際層面（錢、時間、安排）未有着落。' }[miss[0]]}`); }
   const rv = draws.filter(d => d.rv).length;
   if (n >= 2) {
-    if (!rv) out.push('全部正位：能量流動順暢，事情比較直接，唔使諗太多彎彎曲曲。');
-    else if (rv / n >= .6) out.push(`逆位有 ${rv} 張（過半）：好多能量受阻或者向內，事情可能有延誤，亦提示你先處理內在嘅卡位。`);
-    else out.push(`有 ${rv} 張逆位：部分範疇有阻滯，留意下面標住「逆位」嘅位置。`);
+    if (!rv) para.push('全部都係正位，能量流動順暢，事情比較直接，唔使諗太多彎彎曲曲。');
+    else if (rv / n >= .6) para.push(`逆位有 ${rv} 張，超過一半，好多能量受阻或者向內，事情可能有延誤，亦提示你先處理內在嘅卡位。`);
+    else para.push(`有 ${rv} 張逆位，部分範疇有阻滯，可以留意下面標住「逆位」嘅位置。`);
   }
-  draws.filter(d => d.card.court).forEach(d => out.push(`「${d.pos}」出現${d.card.n}：可能代表${D.court[d.card.num].short}，性格${D.courtSuit[d.card.suit]}${d.rv ? '；逆位，呢個人嘅特質可能用得唔太健康' : ''}。`));
-  const nums = {}; draws.forEach(d => { if (d.card.suit !== 'major' && !d.card.court) nums[d.card.num] = (nums[d.card.num] || 0) + 1; });
-  Object.keys(nums).forEach(k => { if (nums[k] >= 2) out.push(D.num[k]); });
+  const nums = {}, courts = {};
+  draws.forEach(d => { if (d.card.suit === 'major') return; if (d.card.court) courts[d.card.num] = (courts[d.card.num] || 0) + 1; else nums[d.card.num] = (nums[d.card.num] || 0) + 1; });
+  Object.keys(nums).forEach(k => { if (nums[k] >= 2) para.push((love ? D.numL : D.num)[k].replace('：', `（${nums[k]} 張），`)); });
+  Object.keys(courts).forEach(k => { if (courts[k] >= 2) para.push(D.courtRep[k].replace('：', `（${courts[k]} 張），`)); });
   const pairs = { friend: [], oppose: [] };
   for (let i = 0; i < n - 1; i++) {
     const a = draws[i], b = draws[i + 1], rel = D.elRel(a.card.el, b.card.el);
-    if (pairs[rel]) pairs[rel].push(`「${a.pos}」${a.card.el}同「${b.pos}」${b.card.el}`);
+    if (pairs[rel]) pairs[rel].push(`「${a.pos}」（${a.card.el}）同「${b.pos}」（${b.card.el}）`);
   }
-  ['friend', 'oppose'].forEach(rel => { const ps = pairs[rel]; if (ps.length) out.push(`${D.dignity[rel].t}：${ps.slice(0, 3).join('、')}。${rel === 'friend' ? '相鄰嘅牌元素互相支持，彼此嘅好處更容易發揮。' : '相鄰嘅牌元素對立，互相削弱，呢幾方面之間有拉扯，要刻意平衡。'}`); });
-  const ids = draws.map(d => d.card.id);
-  D.combos.forEach(cb => { if (ids.includes(cb.a) && ids.includes(cb.b)) { const anyR = draws.some(d => (d.card.id === cb.a || d.card.id === cb.b) && d.rv); out.push(`組合 · ${cb.t}${anyR ? '(其中有逆位，效果會打折扣或者遲啲先出現。）' : ''}`); } });
-  return { out, cnt };
+  if (n <= 10 && ctx.key !== 'week') ['friend', 'oppose'].forEach(rel => { const ps = pairs[rel]; if (ps.length) para.push(rel === 'friend' ? `${ps.slice(0, 2).join('、')}元素相生，彼此嘅好處更容易發揮。` : `${ps.slice(0, 2).join('、')}元素相沖，呢幾方面之間有拉扯，要刻意平衡。`); });
+  /* 連接詞,令段落讀落順啲 */
+  const CON = ['另外，', '同時，', '再睇細啲，', '值得一提嘅係，'];
+  const text = para.map((s, i) => i === 0 ? s : (i === para.length - 1 && para.length >= 3 ? '最後，' : CON[(i - 1) % CON.length]) + s).join('');
+  const ids = new Set(draws.map(d => d.card.id));
+  D.combos.forEach(cb => {
+    if (!cb.ids.every(id => ids.has(id))) return;
+    const anyR = draws.some(d => cb.ids.includes(d.card.id) && d.rv);
+    notes.push((love && cb.l ? cb.l : cb.t) + (anyR ? '（其中有逆位，效果會打折扣或者遲啲先出現。）' : ''));
+  });
+  draws.filter(d => d.card.court && d.card.person).slice(0, 4).forEach(d => people.push(d));
+  return { text, notes, people, cnt };
 }
 
 function keyCard(draws) {
   return draws.slice().sort((a, b) => (Math.abs(O(b).v) * b.card.st + (WT[b.type] ?? .5) * .1) - (Math.abs(O(a).v) * a.card.st + (WT[a.type] ?? .5) * .1))[0];
 }
+const CLOSE = ['牌面講嘅係而家嘅能量，唔係定死嘅命運；你每一個選擇，都會令走向再變。', '塔羅係一面鏡，照出你而家嘅狀態；點樣行落去，始終由你話事。', '將今日嘅提示記低，過一排再返嚟睇，你會發現自己已經行咗好遠。', '無論答案係咩，記得你值得被好好對待，包括被你自己。'];
+
 
 /* ================= 介面 ================= */
 let root, st = null, userPicked = false;
@@ -404,14 +549,14 @@ const S = { spread:'single', a:F.analyze(''), q:'', ctx:'' };
 
 function render(r) {
   root = r;
-  if (!document.getElementById('tz-style')) { const s = document.createElement('style'); s.id = 'tz-style'; s.textContent = CSS; document.head.appendChild(s); }
+  if (!document.getElementById('tz-style')) { const s = document.createElement('style'); s.id = 'tz-style'; s.textContent = CSS + CSS2; document.head.appendChild(s); }
   r.innerHTML = `${DEFS}
   <div class="head"><h2>塔羅占卜</h2><p>寫低你想問嘅嘢，系統會分析問題、推薦牌陣。洗牌之後憑感覺揀牌，逐張翻開，再由每張牌嘅位置同組合砌出答案。</p></div>
   <div class="panel stack">
-    <label class="field"><span>你想問咩？</span><textarea id="tz-q" placeholder="例如：我同佢有冇發展空間？/ 我應唔應該轉工？" maxlength="300"></textarea></label>
+    <label class="field"><span>你想問咩？</span><textarea id="tz-q" placeholder="例如：我同佢有冇發展空間？/ 我應唔應該表白？/ 今個星期運勢點？" maxlength="300"></textarea></label>
     <div class="tz-an" id="tz-an" aria-live="polite"></div>
     <details class="tz-bg"><summary>加少少背景（可選，會放入「複製去問 AI」）</summary><label class="field"><span>背景</span><textarea id="tz-ctx" placeholder="例如：我哋識咗半年，上個月開始少咗傾偈" maxlength="500"></textarea></label></details>
-    <div class="stack" style="gap:8px"><span class="note">牌陣</span><div class="chips tz-sp" id="tz-sp" role="group" aria-label="牌陣"></div><p class="tz-spd" id="tz-spd"></p><div class="tz-pos" id="tz-pos"></div></div>
+    <div class="stack" style="gap:8px"><span class="note">牌陣</span><div class="tz-sp" id="tz-sp" role="group" aria-label="牌陣"></div><p class="tz-spd" id="tz-spd"></p><div class="tz-pos" id="tz-pos"></div></div>
     <div class="grid" id="tz-names" hidden>
       <label class="field"><span>選擇一係？</span><input type="text" id="tz-n1" placeholder="例如：留低" maxlength="20"></label>
       <label class="field"><span>選擇二係？</span><input type="text" id="tz-n2" placeholder="例如：轉工" maxlength="20"></label>
@@ -424,45 +569,45 @@ function render(r) {
   let tm; q.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(analyze, 250); });
   F.$('#tz-sp', r).addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; userPicked = true; setSpread(b.dataset.sp); });
   F.$('#tz-go', r).addEventListener('click', start);
+  ['#tz-n1','#tz-n2'].forEach(s => { const el = F.$(s, r); el.addEventListener('input', () => { el.dataset.touched = 1; }); });
   analyze();
 }
 
 function analyze() {
   S.q = F.$('#tz-q', root).value.trim();
   S.a = F.analyze(S.q);
-  if (S.a.topic === 'general' && /脫單|單身|桃花|正緣|姻緣|另一半|表白|曖昧/.test(S.q)) S.a.topic = 'love';
+  if (S.a.topic === 'general' && /脫單|單身|桃花|正緣|姻緣|另一半|表白|曖昧|告白/.test(S.q)) S.a.topic = 'love';
   const rec = recommend(S.a);
   if (!userPicked) S.spread = rec;
   S.rec = rec;
-  const a = S.a;
+  const a = S.a, mode = loveMode(a, S.spread);
   F.$('#tz-an', root).innerHTML = a.empty ? '<span class="note">未有問題都可以抽，會用「單張指引」。</span>'
-    : `<span class="pill">主題 <b>${esc(F.TOPIC[a.topic])}</b></span><span class="pill">問法 <b>${esc(INTENT_N[a.intent])}</b></span><span class="pill">推薦 <b>${esc(SP[rec].name)}</b></span>${a.worry ? '<span class="pill">慢慢嚟，唔使驚</span>' : ''}`;
+    : `<span class="pill">主題 <b>${esc(F.TOPIC[a.topic])}</b></span><span class="pill">問法 <b>${esc(INTENT_N[a.intent])}</b></span>${mode ? `<span class="pill tz-mode">焦點 <b>${esc(MODE_N[mode])}</b></span>` : ''}<span class="pill">推薦 <b>${esc(SP[rec].name)}</b></span>${a.worry ? '<span class="pill">慢慢嚟，唔使驚</span>' : ''}`;
   if (a.intent === 'choice') {
     const m = S.q.replace(/[?？]$/, '').match(/(?:應該|應唔應該)?(.+?)(?:定係|還是|抑或)(.+)$/);
-    if (m) { const n1 = F.$('#tz-n1', root), n2 = F.$('#tz-n2', root); if (!n1.dataset.touched) n1.value = m[1].replace(/^(我|我應該|應該)/, '').slice(-12); if (!n2.dataset.touched) n2.value = m[2].replace(/(好|呢|啊|好呢)$/, '').slice(0, 12); }
+    if (m) { const n1 = F.$('#tz-n1', root), n2 = F.$('#tz-n2', root); if (!n1.dataset.touched) n1.value = m[1].replace(/^(我應唔應該|我應不應該|我應該|應唔應該|應該|我)/, '').slice(-12); if (!n2.dataset.touched) n2.value = m[2].replace(/(好|呢|啊|好呢)$/, '').slice(0, 12); }
   }
   drawChips();
 }
 function drawChips() {
-  F.$('#tz-sp', root).innerHTML = SP_ORDER.map(k => `<button class="chip" type="button" data-sp="${k}" aria-pressed="${k === S.spread}">${esc(SP[k].name)}<small>${SP[k].pos.length}</small>${k === S.rec ? '<span class="rec" title="推薦">★</span>' : ''}</button>`).join('');
-  const sp = SP[S.spread];
-  F.$('#tz-spd', root).textContent = sp.d;
-  F.$('#tz-pos', root).innerHTML = sp.pos.map((p, i) => `<span class="pill">${i + 1}. ${esc(p[0])}</span>`).join('');
+  F.$('#tz-sp', root).innerHTML = GROUPS.map(([g, ks]) => `<div class="tz-grp"><span>${esc(g)}</span><div class="chips">${ks.map(k => `<button class="chip" type="button" data-sp="${k}" aria-pressed="${k === S.spread}">${esc(SP[k].name)}<small>${posOf(k).length}</small>${k === S.rec ? '<span class="rec" title="推薦">★</span>' : ''}</button>`).join('')}</div></div>`).join('');
+  const sp = SP[S.spread], pos = posOf(S.spread);
+  F.$('#tz-spd', root).textContent = S.spread === 'year' ? `${yearOf()} 年 · ${sp.d}` : sp.d;
+  F.$('#tz-pos', root).innerHTML = pos.length > 8 ? `<span class="pill">${esc(pos[0][0])}</span><span class="pill">1月 至 12月，每月一張</span>` : pos.map((p, i) => `<span class="pill">${i + 1}. ${esc(p[0])}</span>`).join('');
   F.$('#tz-names', root).hidden = S.spread !== 'choice';
-  ['#tz-n1','#tz-n2'].forEach(s => { const el = F.$(s, root); el.oninput = () => { el.dataset.touched = 1; }; });
 }
 function setSpread(k) {
-  S.spread = k; drawChips();
+  S.spread = k; analyze();
   if (st) { F.$('#tz-stage', root).innerHTML = ''; F.$('#tz-out', root).hidden = true; st = null; }
 }
 
 async function start() {
   analyze();
   S.ctx = F.$('#tz-ctx', root).value.trim();
-  const sp = SP[S.spread];
+  const sp = SP[S.spread], pos = posOf(S.spread);
   const n1 = F.$('#tz-n1', root).value.trim() || '選擇一', n2 = F.$('#tz-n2', root).value.trim() || '選擇二';
-  const deck = F.shuffle(D.cards).map(card => ({ card, rv: F.rnd(10) < 4 }));
-  st = { sp, key:S.spread, deck, fan: deck.slice(0, 22), picks: [], flipped: 0, names:[n1, n2], used:new Set(), fu:0, saved:false };
+  const deck = F.shuffle(D.cards).map(card => ({ card, rv: F.rnd(10) < 4, vi: F.rnd(2) }));
+  st = { sp, pos, key:S.spread, deck, fan: deck.slice(0, 22), picks: [], flipped: 0, names:[n1, n2], used:new Set(), fu:0, saved:false, year: yearOf() };
   const stage = F.$('#tz-stage', root), out = F.$('#tz-out', root);
   out.hidden = true; out.innerHTML = '';
   F.$('#tz-go', root).textContent = '重新洗牌';
@@ -477,15 +622,15 @@ function slotHTML(p, i) {
   return `<div class="tz-slot"><div class="tz-lab"><span><b>${i + 1}</b>${esc(p[0])}</span></div><button class="tz-card empty" type="button" data-n="${i + 1}" data-i="${i}" disabled aria-label="${esc(p[0])}：未揀牌"><span class="tz-in"><span class="tz-face tz-back">${BACK}</span><span class="tz-face tz-front"></span></span></button><div class="tz-cap"></div></div>`;
 }
 function buildPick() {
-  const stage = F.$('#tz-stage', root), sp = st.sp, n = sp.pos.length;
+  const stage = F.$('#tz-stage', root), n = st.pos.length;
   const mid = (st.fan.length - 1) / 2;
   stage.innerHTML = `<div class="panel stack" style="padding-inline:0">
-    <p class="tz-hint" id="tz-ph">憑感覺揀 <b>${n}</b> 張牌<span class="note">(已揀 <span id="tz-cnt">0</span>/${n})</span></p>
+    <p class="tz-hint" id="tz-ph">憑感覺揀 <b>${n}</b> 張牌<span class="note">（已揀 <span id="tz-cnt">0</span>/${n}）</span></p>
     <div class="tz-fanw"><div class="tz-fan" id="tz-fan" role="group" aria-label="牌堆">${st.fan.map((_, i) => `<button class="tz-fc" type="button" data-i="${i}" aria-label="第 ${i + 1} 張牌" style="--r:${r1((i - mid) * 1.6)}deg;--y:${r1(Math.pow(Math.abs(i - mid), 2) * .16)}px">${BACK}</button>`).join('')}</div></div>
     <div class="row" style="justify-content:center"><button class="btn ghost small" id="tz-auto" type="button">幫我隨機揀</button></div>
   </div>
   <div class="panel stack" id="tz-table">
-    <div class="tz-slots${st.key === 'celtic' ? ' celtic' : ''}" id="tz-slots">${sp.pos.map(slotHTML).join('')}</div>
+    <div class="tz-slots${st.key === 'celtic' ? ' celtic' : ''}${n >= 7 ? ' many' : ''}" id="tz-slots">${st.pos.map(slotHTML).join('')}</div>
     <div class="row" style="justify-content:center" id="tz-flipbar" hidden><button class="btn" id="tz-all" type="button">全部翻開</button><span class="note">或者撳牌逐張翻</span></div>
   </div>`;
   const fan = F.$('#tz-fan', stage);
@@ -493,17 +638,17 @@ function buildPick() {
   fan.addEventListener('click', e => { const b = e.target.closest('.tz-fc'); if (b && !b.classList.contains('gone')) pick(+b.dataset.i, b); });
   F.$('#tz-auto', stage).addEventListener('click', async () => {
     const left = F.shuffle(F.$$('.tz-fc:not(.gone)', stage));
-    for (const b of left) { if (st.picks.length >= n) break; pick(+b.dataset.i, b); await F.sleep(reduced() ? 0 : 160); }
+    for (const b of left) { if (!st || st.picks.length >= n) break; pick(+b.dataset.i, b); await F.sleep(reduced() ? 0 : (n > 7 ? 90 : 160)); }
   });
   F.$('#tz-slots', stage).addEventListener('click', e => { const b = e.target.closest('.tz-card'); if (b && !b.disabled && !b.classList.contains('flip')) flip(+b.dataset.i); });
-  F.$('#tz-all', stage).addEventListener('click', async () => { for (let i = 0; i < st.picks.length; i++) { if (!st.picks[i].shown) { flip(i); await F.sleep(reduced() ? 0 : 200); } } });
+  F.$('#tz-all', stage).addEventListener('click', async () => { for (let i = 0; i < st.picks.length; i++) { if (!st.picks[i].shown) { flip(i); await F.sleep(reduced() ? 0 : (st.picks.length > 7 ? 110 : 200)); } } });
 }
 
 function pick(fi, btn) {
-  const n = st.sp.pos.length;
+  const n = st.pos.length;
   if (st.picks.length >= n) return;
-  const k = st.picks.length, d = st.fan[fi], p = st.sp.pos[k];
-  st.picks.push({ ...d, pos: p[0], type: p[1], fk: p[2], idx: k, shown: false });
+  const k = st.picks.length, d = st.fan[fi], p = st.pos[k];
+  st.picks.push({ ...d, pos: p[0], type: p[1], fk: p[2], short: p[3], idx: k, shown: false });
   st.used.add(d.card.id);
   btn.classList.add('gone'); btn.disabled = true;
   F.$('#tz-cnt', root).textContent = st.picks.length;
@@ -520,7 +665,8 @@ function pick(fi, btn) {
     const fly = document.createElement('div'); fly.className = 'tz-fly'; fly.innerHTML = BACK;
     Object.assign(fly.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px' });
     root.appendChild(fly);
-    const anim = fly.animate([{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${b.left - a.left}px,${b.top - a.top - 40}px) scale(${b.width / a.width},${b.height / a.height}） rotate(-4deg)`, offset: .7 }, { transform: `translate(${b.left - a.left}px,${b.top - a.top}px) scale(${b.width / a.width},${b.height / a.height}）` }], { duration: 560, easing: 'cubic-bezier(.3,.7,.2,1)' });
+    const dx = b.left - a.left, dy = b.top - a.top, sx = b.width / a.width, sy = b.height / a.height;
+    const anim = fly.animate([{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${dx}px,${dy - 40}px) scale(${sx},${sy}) rotate(-4deg)`, offset: .7 }, { transform: `translate(${dx}px,${dy}px) scale(${sx},${sy})` }], { duration: 560, easing: 'cubic-bezier(.3,.7,.2,1)' });
     anim.onfinish = () => { fly.remove(); land(); };
   }
   if (st.picks.length >= n) {
@@ -538,25 +684,38 @@ function flip(i) {
   d.shown = true; st.flipped++;
   slot.classList.add('flip'); slot.setAttribute('aria-label', `${d.pos}：${d.card.n} ${ORI(d.rv)}`);
   slot.parentElement.querySelector('.tz-cap').innerHTML = `${esc(d.card.n)}<small class="${d.rv ? 'rv' : ''}">${ORI(d.rv)}</small>`;
-  if (st.flipped === st.sp.pos.length) { F.$('#tz-flipbar', root).hidden = true; setTimeout(reading, reduced() ? 0 : 800); }
+  if (st.flipped === st.pos.length) { F.$('#tz-flipbar', root).hidden = true; setTimeout(reading, reduced() ? 0 : 800); }
 }
 
 /* ================= 解讀輸出 ================= */
 function itemHTML(d, ctx, extraTitle) {
   const o = O(d), showW = SHOW_WARN.includes(d.type) || o.v < 0;
+  const isDay = d.type === 'day' || d.type === 'month';
+  const tag = isDay ? (([c, t]) => `<span class="tz-day ${c}">${t}</span>`)(dayTag(d)) : '';
   return `<div class="item"><div class="tz-it"><div class="tz-th${d.rv ? ' tz-rev' : ''}">${frontSVG(d.card)}</div><div>
-    <span class="tag">${extraTitle || `${d.idx + 1}. ${esc(d.pos)}`}</span>
+    <span class="tag">${extraTitle || `${d.idx + 1}. ${esc(d.pos)}`}</span>${tag}
     <h3>${esc(d.card.n)} <span class="pill">${ORI(d.rv)}</span></h3>
     <p class="tz-kw">${esc(o.k)}</p>
     <p>${esc(framed(d, ctx))}</p>
-    ${showW && !['adv','meet','time'].includes(d.type) ? `<p class="tz-warn"><b>留意：</b>${esc(o.warn)}</p>` : ''}
+    ${isDay ? `<p class="tz-tip"><b>小貼士：</b>${esc(first(o.a))}。</p>` : ''}
+    ${showW && !isDay && !['adv','meet','time','heal','release'].includes(d.type) ? `<p class="tz-warn"><b>留意：</b>${esc(o.warn)}</p>` : ''}
+  </div></div></div>`;
+}
+function personHTML(d) {
+  const p = d.card.person;
+  return `<div class="item"><div class="tz-it"><div class="tz-th${d.rv ? ' tz-rev' : ''}">${frontSVG(d.card)}</div><div>
+    <span class="tag">${esc(d.pos)}</span><h3>${esc(d.card.n)} <span class="pill">${ORI(d.rv)}</span></h3>
+    <p><b>性格</b>${esc(p.who)}</p><p><b>氣質</b>${esc(p.look)}</p><p><b>點樣愛人</b>${esc(p.love)}</p>
+    ${d.rv ? '<p class="note">逆位：呢啲特質可能用得唔太健康，例如過度、不足，或者暫時收埋咗。佢亦可能代表你自己身上需要調整嘅一面。</p>' : '<p class="note">宮廷牌可以係身邊一個具體嘅人，亦可以係你自己需要發揮嘅一面。</p>'}
   </div></div></div>`;
 }
 
 function reading() {
-  const draws = st.picks, a = S.a, ctx = { topic: a.topic, names: st.names, a };
+  const draws = st.picks, a = S.a;
+  const ctx = { topic: a.topic, names: st.names, a, key: st.key, mode: loveMode(a, st.key), year: st.year, tc: {} };
+  st.ctx = ctx;
   const L = leadAnswer(ctx, draws);
-  const ov = overall(draws), key = keyCard(draws);
+  const ov = overall(draws, ctx), key = keyCard(draws);
   const pct = Math.max(0, Math.min(100, (L.s + 2) / 4 * 100));
   F.$$('#tz-slots .tz-card', root).forEach((b, i) => b.classList.toggle('glow', draws[i] === key));
   const total = draws.length;
@@ -566,23 +725,36 @@ function reading() {
   if (key.card.suit === 'major') kwParts.push('佢係大牌，代表一個比日常更大嘅課題');
   else if (key.card.court) kwParts.push('佢係宮廷牌，好可能代表一個具體嘅人，或者你需要扮演嘅角色');
   kwParts.push(Math.abs(ko.v) >= 1.5 ? '能量喺今次嘅牌入面最強烈' : '喺今次嘅牌入面份量最重');
-  const keyWhy = `${kwParts.join('，而且')}。${ko.g}${ko.v >= 0 ? '呢股力量係你可以借助嘅順風。' : '呢度係你最需要正視嘅位置。'}`;
+  const keyWhy = `${kwParts.join('，而且')}。${key.vi ? ko.g : (ko.g2 || ko.g)}${ko.v >= 0 ? '呢股力量係你可以借助嘅順風。' : '呢度係你最需要正視嘅位置。'}`;
   // 建議
-  const adv = [], seen = new Set(), add = s => { if (s && !seen.has(s)) { seen.add(s); adv.push(s); } };
-  const ad = draws.find(d => d.type === 'adv');
-  add(ad ? O(ad).a : ko.a);
-  const ob = draws.find(d => d.type === 'obs'); if (ob) add(`處理阻礙方面：${O(ob).a}`);
-  const oc = draws.find(d => d.type === 'out' || d.type === 'fut' || d.type === 'main'); if (oc && oc !== ad && oc !== key) add(`想結果更好：${O(oc).a}`);
-  draws.filter(d => d.type === 'choiceA' || d.type === 'choiceB').forEach(d => add(`如果揀「${st.names[d.type === 'choiceA' ? 0 : 1]}」：${O(d).a}`));
-  const self = draws.find(d => d.type === 'self'); if (self && self !== key) add(`對自己：${O(self).a}`);
-  if (total >= 3 && draws.filter(d => d.rv).length / total >= .6) add('逆位多，先處理內在卡住嘅地方（情緒、顧慮、舊習慣），再向外推進。');
-  if (a.topic === 'love' && a.about !== 'me' && L.s < 0) add('感情嘅事唔係你一個人決定得到；照顧好自己嘅感受，同樣重要。');
+  const adv = [], seen = new Set(), add = (lead, s) => { if (s && !seen.has(s)) { seen.add(s); adv.push([lead, s]); } };
+  const ad = draws.find(d => d.type === 'adv') || draws.find(d => d.type === 'heal');
+  add('最重要嘅一步', ad ? O(ad).a : ko.a);
+  const ob = draws.find(d => d.type === 'obs'); if (ob) add('面對阻礙', O(ob).a);
+  const oc = draws.find(d => ['out','fut','main','growth','ofut'].includes(d.type)); if (oc && oc !== ad && oc !== key) add('想結果更好', O(oc).a);
+  draws.filter(d => d.type === 'choiceA' || d.type === 'choiceB').forEach(d => add(`如果揀「${st.names[d.type === 'choiceA' ? 0 : 1]}」`, O(d).a));
+  const self = draws.find(d => d.type === 'self'); if (self && self !== key) add('對自己', O(self).a);
+  if (st.key === 'week' || st.key === 'year') {
+    const list = st.key === 'year' ? draws.slice(1) : draws;
+    const bad = list.filter(d => dayV(d) <= -.8).slice(0, 3);
+    if (bad.length) add('要留神嘅時段', `${bad.map(d => d.short || d.pos).join('、')}能量偏弱，重要決定可以避開，或者預多啲時間同耐性。`);
+    const good = list.filter(d => dayV(d) >= 1.2).slice(0, 3);
+    if (good.length) add('把握嘅時段', `${good.map(d => d.short || d.pos).join('、')}順風，適合約人、開始新計劃或者處理重要嘅事。`);
+  }
+  if (st.key === 'confess') add('表白小提示', '揀一個輕鬆、私人、唔趕時間嘅場合；講你嘅感受，而唔係要求對方即刻答覆。無論結果點，你嘅勇氣本身已經值得欣賞。');
+  if (st.key === 'heal') add('照顧自己', '每日做一件細細嘅、令你舒服嘅事，例如散步、早啲瞓、同信任嘅人傾偈。如果情緒持續好低落，搵專業人士傾係勇敢嘅選擇。');
+  if (total >= 3 && draws.filter(d => d.rv).length / total >= .6) add('先向內', '逆位多，先處理內在卡住嘅地方（情緒、顧慮、舊習慣），再向外推進。');
+  if (a.topic === 'love' && a.about !== 'me' && L.s < 0) add('記住', '感情嘅事唔係你一個人決定得到；照顧好自己嘅感受，同樣重要。');
+  const advIntro = pickR(['綜合成件事，牌面最想你做嘅有以下幾樣：', '將所有牌放埋一齊睇，可以由呢幾方面入手：', '如果想將今日嘅解讀變成行動，可以咁做：']);
   const worry = a.worry ? '<p>我知道你而家可能好擔心。牌唔係判決，佢只係反映而家嘅能量；你仲有好多可以做嘅嘢，下面嘅建議可以由細步開始。</p>' : '';
-  const single = a.topic === 'love' && a.about === 'me' && !a.back && (st.key === 'next' || /單身|桃花|遇到|下一段|新對象|正緣|脫單|識到|識人/.test(a.q));
-  const fuList = single ? [['幾時會遇到？','time'],['我要點準備？','adv'],['對方會係點樣嘅人？','person'],['要注意啲咩？','warn']]
+  const single = ctx.mode === 'single';
+  const fuList = st.key === 'week' || st.key === 'year' ? [['點樣把握順嘅時候？','adv'],['要注意啲咩？','warn'],['最需要留意嘅阻礙？','fix']]
+    : st.key === 'heal' ? [['我可以點照顧自己？','adv'],['幾時會好返？','time'],['要注意啲咩？','warn']]
+    : single ? [['幾時會遇到？','time'],['我要點準備？','adv'],['對方會係點樣嘅人？','person'],['要注意啲咩？','warn']]
     : a.topic === 'love'
     ? [['佢會唔會主動？','act'],['我應該點行第一步？','adv'],['阻礙點樣解決？','fix'],['幾時會有進展？','time']]
     : [['我應該點做？','adv'],['阻礙點解決？','fix'],['幾時會有結果？','time'],['要注意啲咩？','warn']];
+  const perT = st.key === 'week' ? '逐日解讀' : st.key === 'year' ? `逐月解讀 · ${st.year} 年` : `逐張解讀 · ${st.sp.name}`;
   const out = F.$('#tz-out', root);
   out.hidden = false;
   out.innerHTML = `
@@ -593,13 +765,14 @@ function reading() {
     <div class="tz-meter" aria-label="整體能量"><div class="tr"><span class="mk" style="left:${pct}%"></span></div><div class="lb"><span>阻力大</span><span>中性</span><span>順利</span></div></div>
   </div>
   <h3 class="sec-t">整體能量</h3>
-  <div class="item stack"><ul class="tz-ul">${ov.out.map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="bars">${bars}</div></div>
-  <h3 class="sec-t">逐張解讀 · ${esc(st.sp.name)}</h3>
+  <div class="item stack"><p class="tz-ov">${esc(ov.text)}</p>${ov.notes.length ? `<ul class="tz-combo">${ov.notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<div class="bars">${bars}</div></div>
+  <h3 class="sec-t">${esc(perT)}</h3>
   <div class="tz-items">${draws.map(d => itemHTML(d, ctx)).join('')}</div>
+  ${ov.people.length ? `<h3 class="sec-t">人物牌</h3><div class="tz-ppl">${ov.people.map(personHTML).join('')}</div>` : ''}
   ${total > 1 ? `  <h3 class="sec-t">關鍵牌</h3>
   <div class="item tz-key"><div class="tz-it"><div class="tz-th${key.rv ? ' tz-rev' : ''}">${frontSVG(key.card)}</div><div><span class="tag">${esc(key.pos)}</span><h3>${esc(key.card.n)} <span class="pill">${ORI(key.rv)}</span></h3><p>${esc(keyWhy)}</p></div></div></div>` : ''}
   <h3 class="sec-t">建議</h3>
-  <div class="item"><ul class="tz-ul">${adv.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
+  <div class="item"><p class="tz-advp">${esc(advIntro)}</p><ul class="tz-ul">${adv.map(([l, s]) => `<li><b class="hl">${esc(l)}：</b>${esc(s)}</li>`).join('')}</ul><p class="tz-close">${esc(pickR(CLOSE))}</p></div>
   <h3 class="sec-t">想再問深啲？</h3>
   <p class="note" style="margin:0">每條追問會由剩低嘅牌再抽一張。</p>
   <div class="chips" id="tz-fub">${fuList.map(([t, k]) => `<button class="chip" type="button" data-k="${k}">${esc(t)}</button>`).join('')}</div>
@@ -628,24 +801,18 @@ function followUp(btn) {
   const d0 = rest[F.rnd(rest.length)];
   st.used.add(d0.card.id);
   btn.disabled = true; btn.setAttribute('aria-pressed', 'true');
-  const ctx = { topic: S.a.topic, names: st.names, a: S.a };
+  const ctx = st.ctx || { topic: S.a.topic, names: st.names, a: S.a, tc: {} };
   const o = O(d0);
   const type = { act:'act', adv:'adv', fix:'obs', time:'time', warn:'now', person:'person' }[k];
   const d = { ...d0, pos: q.replace(/[?？]$/, ''), type, idx: st.picks.length + st.fu };
-  let lead;
-  if (k === 'act') lead = actLead(d);
-  else if (k === 'adv') lead = `第一步：${first(o.a)}。`;
-  else if (k === 'fix') lead = o.v > 0 ? `阻礙唔算大，解決嘅關鍵在於「${kw2(o)}」：${first(o.a)}。` : `阻礙嘅核心係「${kw2(o)}」；${first(o.a)}。`;
-  else if (k === 'time') lead = timingLead(d);
-  else if (k === 'person') lead = d.card.court ? `對方可能係${D.court[d.card.num].short}，性格${D.courtSuit[d.card.suit]}。` : `對方身上會有「${kw2(o)}」嘅特質。`;
-  else lead = `最需要留意：${first(o.warn)}。`;
-  let body;
-  if (k === 'act') body = o.f;
-  else if (k === 'adv') { const rest = o.a.slice(first(o.a).length + 1); body = `${rest}${o[facetKey(ctx.topic)]}`; }
-  else if (k === 'fix') body = `問題通常出喺：${o.warn}${o.a.slice(first(o.a).length + 1)}${o[facetKey(ctx.topic)]}`;
-  else if (k === 'person') body = framed(d, ctx);
-  else if (k === 'time') body = timingText(d);
-  else body = `${o.g}${o.a}`;
+  const rest1 = s => s.slice(first(s).length + 1);
+  let lead, body;
+  if (k === 'act') { lead = actLead(d); body = o.f; }
+  else if (k === 'adv') { lead = `第一步：${first(o.a)}。`; body = `${rest1(o.a)}${fac(d, ctx, 'adv')}`; }
+  else if (k === 'fix') { lead = o.v > 0 ? `阻礙唔算大，解決嘅關鍵在於「${kw2(o)}」：${first(o.a)}。` : `阻礙嘅核心係「${kw2(o)}」；${first(o.a)}。`; body = `問題通常出喺：${o.warn}${rest1(o.a)}${fac(d, ctx, 'obs')}`; }
+  else if (k === 'time') { lead = timingLead(d); body = timingText(d); }
+  else if (k === 'person') { const p = d.card.person; lead = p ? `對方可能係${p.who}` : `對方身上會有「${kw2(o)}」嘅特質。`; body = p ? `${p.look}${p.love}` : `${o.single}${o.l}`; }
+  else { lead = `最需要留意：${first(o.warn)}。`; body = `${V(o, 'g', d)}${o.a}`; }
   st.fu++;
   (st.fuList = st.fuList || []).push({ q, d, lead });
   const el = document.createElement('div');
@@ -659,8 +826,9 @@ function aiText() {
   const lines = st.picks.map((d, i) => `${i + 1}. ${d.pos}：${d.card.n}（${ORI(d.rv)}）— ${O(d).k}`);
   const fu = (st.fuList || []).map(x => `追問「${x.q}」：${x.d.card.n}（${ORI(x.d.rv)}）— ${O(x.d).k}`);
   const names = st.key === 'choice' ? `\n選擇一：${st.names[0]}；選擇二：${st.names[1]}` : '';
+  const yr = st.key === 'year' ? `（${st.year} 年）` : '';
   return F.aiPrompt({ method: '塔羅', question: S.q, context: S.ctx,
-    body: `牌陣：${st.sp.name}${names}\n${lines.join('\n')}${fu.length ? '\n' + fu.join('\n') : ''}\n\n程式初步解讀：${st.lead || ''}` });
+    body: `牌陣：${st.sp.name}${yr}${names}\n${lines.join('\n')}${fu.length ? '\n' + fu.join('\n') : ''}\n\n程式初步解讀：${st.lead || ''}` });
 }
 
 F.register({

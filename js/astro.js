@@ -145,19 +145,58 @@ function wheel(c, W) {
 }
 
 /* ---------- 解讀 ---------- */
-function planetText(p, c) {
-  const sg = S(p.sign);
-  let t = p.gen ? `${p.pre}：${sg.n}嘅「${sg.kw}」。` : `${p.pre}：${sg[p.f]}`;
-  if (p.house) { const H = D.HOUSES[p.house - 1]; t += ` 落${H.n}(${H.t})，呢股能量最常喺「${H.area}」方面發揮。`; }
-  if (p.retro && !['sun', 'moon'].includes(p.id)) t += ` 出生時逆行：${p.n}嘅能量比較內化，要經過反思同重複先會成熟。`;
-  if (c.noTime && p.id === 'moon') t += ' (出生時間不詳，月亮位置係用中午計嘅估算，前後可以差大約 6°,如果接近星座交界就未必準。)';
+const LOVE3 = ['venus', 'mars', 'moon'];
+const MODE_SIGNS = { '基本':'白羊、巨蟹、天秤、摩羯', '固定':'金牛、獅子、天蠍、水瓶', '變動':'雙子、處女、射手、雙魚' };
+function signText(p, short) {
+  const sg = S(p.sign), spec = D.IN_SIGN[p.id] && D.IN_SIGN[p.id][p.sign];
+  if (spec && !(short && LOVE3.includes(p.id))) return spec;
+  return p.gen ? `${p.pre}：${sg.n}嘅「${sg.kw}」。` : `${p.pre}：${sg[p.f].replace(/^需要/, '')}`;
+}
+function planetNotes(p, c) {
+  let t = '';
+  if (p.retro && !['sun', 'moon'].includes(p.id)) t += `出生時逆行：${p.n}嘅能量比較內化，要經過反思同重複先會成熟。`;
+  if (c.noTime && p.id === 'moon') t += '出生時間不詳，月亮位置係用中午計嘅估算，前後可以差大約 6°，如果接近星座交界就未必準。';
   return t;
 }
+const houseText = p => p.house ? D.IN_HOUSE[p.id][p.house - 1] : '';
+const AK = { 0:'c', 60:'s', 90:'q', 120:'t', 180:'o' };
 function aspText(a) {
   const key = [a.A.id, a.B.id].join('-'), rk = [a.B.id, a.A.id].join('-');
+  const love = [a.A.id, a.B.id].some(x => x === 'venus' || x === 'moon') || key === 'mars-pluto';
+  const p2 = D.ASP2[key] || D.ASP2[rk];
+  if (p2 && p2[AK[a.T.a]]) return { title: p2.n, txt: p2[AK[a.T.a]], love };
   const pr = D.PAIRS[key] || D.PAIRS[rk];
   const kind = a.T.k === 'c' ? 'c' : a.T.k === 'h' ? 'h' : 'x';
-  return pr ? { title: pr.t, txt: pr[kind], love: true } : { title: `${a.A.n}${a.B.n}`, txt: `${a.A.dom.split('、')[0]}同${a.B.dom.split('、')[0]}之間：${a.T.d}`, love: false };
+  return pr ? { title: pr.t, txt: pr[kind], love } : { title: `${a.A.n}${a.B.n}`, txt: `${a.A.dom.split('、')[0]}同${a.B.dom.split('、')[0]}之間：${a.T.d}`, love };
+}
+
+/* ---------- 行運：今日嘅金星、火星、木星、土星對你本命太陽、月亮、金星 ---------- */
+const TR_IDS = ['venus', 'mars', 'jupiter', 'saturn'];
+const TR_SCORE = { venus:{ c:2, h:2, t:0 }, mars:{ c:1, h:1, t:-1 }, jupiter:{ c:2, h:2, t:0 }, saturn:{ c:-1, h:1, t:-2 } };
+function transits(c) {
+  const now = new Date(), next = new Date(now.getTime() + 864e5);
+  const T = TR_IDS.map(id => {
+    const P0 = D.PLANETS.find(x => x.id === id);
+    const lon = lonOf(id, P0.body, now), lon2 = lonOf(id, P0.body, next);
+    let dl = lon2 - lon; if (dl > 180) dl -= 360; if (dl < -180) dl += 360;
+    const sign = Math.floor(lon / 30);
+    return { id, n: P0.n, lon, sign, deg: lon % 30, retro: dl < 0, house: c.am ? ((sign - c.ascSign + 12) % 12) + 1 : null };
+  });
+  const hits = [];
+  T.forEach(t => ['sun', 'moon', 'venus'].forEach(nid => {
+    if (c.noTime && nid === 'moon') return;
+    const np = P(c, nid);
+    let d = Math.abs(t.lon - np.lon); if (d > 180) d = 360 - d;
+    const orb = t.id === 'venus' || t.id === 'mars' ? 4 : 3;
+    for (const A of D.ASPECTS) if (Math.abs(d - A.a) <= orb) {
+      const kind = A.a === 0 ? 'c' : A.k === 'h' ? 'h' : 't';
+      hits.push({ t, np, A, kind, orb: Math.abs(d - A.a), txt: D.TRANSIT[t.id][nid][kind] });
+      break;
+    }
+  }));
+  hits.sort((x, y) => x.orb - y.orb);
+  const score = hits.reduce((a, h) => a + TR_SCORE[h.t.id][h.kind], 0);
+  return { now, T, hits, score };
 }
 
 const CSS = `
@@ -174,6 +213,14 @@ const CSS = `
 #v-astro .legend i{display:inline-block;width:18px;height:0;border-top:2px solid;vertical-align:middle;margin-inline-end:4px}
 #v-astro .asp{display:grid;gap:10px}
 #v-astro .asp .item h3{font-size:17px}
+#v-astro .pl .hs{border-top:1px dashed var(--line);padding-top:8px;margin-top:8px}
+#v-astro .pl .hs b{color:var(--gold);font-weight:500}
+#v-astro .tr4{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+#v-astro .tr4 .b3 b{font-size:20px}
+#v-astro .trh{display:grid;gap:8px}
+#v-astro .trh p{margin:0;padding:8px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
+#v-astro .trh .k-h{border-color:#7fd6c255}#v-astro .trh .k-t{border-color:#ff7a7a55}#v-astro .trh .k-c{border-color:#f2c87966}
+#v-astro .mode{display:flex;flex-wrap:wrap;gap:8px}
 `;
 
 let root;
@@ -204,6 +251,15 @@ function draw() {
   const elTot = Object.values(elc).reduce((a, x) => a + x, 0);
   const elMax = Object.entries(elc).sort((a, b2) => b2[1] - a[1]);
   const elLack = Object.entries(elc).filter(([, v]) => v === 0).map(([k]) => k);
+  const elWeak = elLack.length ? elLack : Object.entries(elc).filter(([, v]) => v <= 1).map(([k]) => k);
+  const moc = { '基本':0, '固定':0, '變動':0 };
+  c.pl.filter(p => !p.gen).forEach(p => moc[S(p.sign).mode] += p.id === 'sun' || p.id === 'moon' ? 2 : 1);
+  if (asc) moc[asc.mode] += 2;
+  const moTot = Object.values(moc).reduce((a, x) => a + x, 0);
+  const moSort = Object.entries(moc).sort((a, b2) => b2[1] - a[1]);
+  const tr = transits(c);
+  const trLead = tr.score >= 3 ? '近排感情天空好晴朗，係主動同享受愛情嘅好時候。' : tr.score >= 1 ? '近排感情運平穩偏好，小小主動就有收穫。' : tr.score === 0 ? (tr.hits.length ? '近排感情有好有考驗，一加一減，順其自然就好。' : '近排行運冇緊密觸及你嘅太陽、月亮同金星，感情節奏平穩，適合按自己步伐經營。') : tr.score >= -2 ? '近排感情有少少壓力同磨擦，慢慢嚟、多啲耐性。' : '近排係感情嘅考驗期，唔好急住做大決定，先照顧好自己。';
+  const tVen = tr.T[0];
 
   // 第七宮
   let seventh = '';
@@ -212,8 +268,8 @@ function draw() {
     sevSign = (c.ascSign + 6) % 12; const ss = S(sevSign);
     ruler = P(c, ss.ruler);
     seventh = `<div class="item"><h3 class="hl">第七宮(夫妻宮)· ${ss.n}</h3>
-      <p>第七宮代表你會吸引、亦需要嘅伴侶類型。你嘅第七宮係${ss.n}(${ss.el}象)，即係伴侶多數帶有${ss.n}嘅特質：${ss.core}</p>
-      <p>佢喺感情入面嘅表現：${ss.love}</p>
+      <p>第七宮代表你會吸引、亦需要嘅伴侶類型。${D.SEVENTH[sevSign]}</p>
+      <p>${ss.n}伴侶喺感情入面嘅表現：${ss.love}</p>
       <p>第七宮主星係${ruler.n}，落${S(ruler.sign).n}${ruler.house ? '、第' + ruler.house + '宮(' + D.HOUSES[ruler.house - 1].t + ')' : ''}：你多數會喺「${ruler.house ? D.HOUSES[ruler.house - 1].area : S(ruler.sign).kw}」相關嘅場合遇到重要伴侶，或者伴侶會令你喺呢方面有改變。</p>
       ${c.pl.filter(p => p.house === 7).length ? `<p>第七宮入面有${c.pl.filter(p => p.house === 7).map(p => p.n).join('、')}：伴侶議題喺你人生入面份量特別重，${c.pl.filter(p => p.house === 7).map(p => `${p.n}代表${p.dom.split('、')[0]}`).join(';')}會透過關係去學習。</p>` : '<p>第七宮冇行星唔代表冇姻緣，只係感情課題會透過宮主星同金星去睇。</p>'}
     </div>`;
@@ -254,9 +310,9 @@ function draw() {
 
     <h3 class="sec-t">愛情重點</h3>
     <div class="grid2">
-      <div class="item"><h3 class="hl">金星${VS.n} · 你點樣愛</h3><p>${VS.love}</p><p>${ven.house ? `金星落第 ${ven.house} 宮：${D.HOUSES[ven.house - 1].love}係你最容易感受到愛同吸引力嘅地方。` : ''}金星屬${VS.el}象，你喺愛情入面重視${D.ELEMENTS[VS.el]}。</p></div>
-      <div class="item"><h3 style="color:#ff7a7a">火星${MS.n} · 你點樣追同吵</h3><p>${MS.act}</p><p>${MARS_TIP[MS.el]}</p>${VS.el === MS.el ? '<p class="good">金星同火星同一元素：你鍾意嘅人同你想追嘅人好一致，愛同慾協調。</p>' : ''}</div>
-      <div class="item"><h3 style="color:#e8e2ff">月亮${MoS.n} · 你需要乜嘢安全感</h3><p>${MoS.need}</p><p>伴侶要令你安心，最重要係明白呢點。${c.noTime ? '(月亮位置係估算)' : ''}</p></div>
+      <div class="item"><h3 class="hl">金星${VS.n} · 你點樣愛</h3><p>${D.IN_SIGN.venus[ven.sign]}</p>${ven.house ? `<p>${houseText(ven)}</p>` : ''}<p class="note">金星屬${VS.el}象，你喺愛情入面重視${D.ELEMENTS[VS.el]}。</p></div>
+      <div class="item"><h3 style="color:#ff7a7a">火星${MS.n} · 你點樣追同吵</h3><p>${D.IN_SIGN.mars[mars.sign]}</p>${mars.house ? `<p>${houseText(mars)}</p>` : ''}${VS.el === MS.el ? '<p class="good">金星同火星同一元素：你鍾意嘅人同你想追嘅人好一致，愛同慾協調。</p>' : ''}</div>
+      <div class="item"><h3 style="color:#e8e2ff">月亮${MoS.n} · 你需要乜嘢安全感</h3><p>${D.IN_SIGN.moon[moon.sign]}</p>${moon.house ? `<p>${houseText(moon)}</p>` : ''}${c.noTime ? '<p class="note">月亮位置係估算。</p>' : ''}</div>
       ${seventh}
     </div>
 
@@ -264,23 +320,39 @@ function draw() {
     <div class="asp">${loveAsp.length ? loveAsp.map(a => { const t = aspText(a); return `<div class="item"><h3><span style="color:${a.T.col}">${a.T.g} ${a.T.n}</span> · ${t.title}</h3><p>${t.txt}</p><p class="note">${a.A.n}${S(a.A.sign).s} ${a.T.n} ${a.B.n}${S(a.B.sign).s}，容許度 ${a.orb.toFixed(1)}°</p></div>`; }).join('') : '<p class="note">冇明顯嘅愛情行星相位——感情模式主要睇金星、火星同月亮嘅星座。</p>'}</div>
 
     <h3 class="sec-t">各行星解讀</h3>
-    <div class="grid2">${c.pl.map(p => `<div class="item"><h3><span style="color:${P_COL[p.id]}">${p.n}</span> 落${S(p.sign).n}${p.house ? ` · 第 ${p.house} 宮` : ''}</h3><p>${planetText(p, c)}</p>${p.love ? `<p class="note">感情角度：${p.love}。</p>` : ''}</div>`).join('')}
-    ${asc ? `<div class="item"><h3><span class="hl">上升</span> ${asc.n}</h3><p>你俾人嘅第一印象同面對世界嘅方式：${asc.core}</p><p class="note">感情角度：人哋初初認識你時，會被呢種氣質吸引。</p></div>` : ''}</div>
+    <div class="grid2">${asc ? `<div class="item pl" style="border-color:var(--rose)"><h3><span class="hl">上升</span> ${asc.n} <span class="note">${fmtDeg(c.am.asc % 30)}</span></h3><p>${D.ASC[c.ascSign].imp}</p><p>${D.ASC[c.ascSign].love}</p><p class="note">上升代表你面對世界嘅方式：${asc.core}</p></div>` : ''}
+    ${c.pl.map(p => { const notes = planetNotes(p, c); return `<div class="item pl"><h3><span style="color:${P_COL[p.id]}">${p.n}</span> 落${S(p.sign).n}${p.house ? ` · 第 ${p.house} 宮` : ''}${p.retro ? ' <span class="bad">℞</span>' : ''}</h3><p>${signText(p, true)}</p>${p.house ? `<p class="hs"><b>${D.HOUSES[p.house - 1].n}(${D.HOUSES[p.house - 1].t})</b>：${houseText(p).replace(/^[^：]*：/, '')}</p>` : ''}${notes ? `<p class="note">${notes}</p>` : ''}${p.love ? `<p class="note">感情角度：${p.love}${LOVE3.includes(p.id) ? '(詳見上面「愛情重點」)' : ''}。</p>` : ''}</div>`; }).join('')}</div>
 
     <h3 class="sec-t">其他相位</h3>
     <div class="asp">${c.asp.filter(a => !aspText(a).love).slice(0, 10).map(a => { const t = aspText(a); return `<div class="item"><h3><span style="color:${a.T.col}">${a.T.g} ${a.T.n}</span> · ${t.title}</h3><p>${t.txt}</p></div>`; }).join('') || '<p class="note">冇其他主要相位。</p>'}</div>
 
     <h3 class="sec-t">元素分佈</h3>
     <div class="panel stack"><div class="bars">${Object.entries(elc).map(([k, v]) => `<div class="bar"><span>${k}象</span><span class="tr"><i style="width:${(v / elTot * 100).toFixed(0)}%;background:${EL_COL[k]}"></i></span><span>${v}</span></div>`).join('')}</div>
-    <p>你最強嘅元素係<b style="color:${EL_COL[elMax[0][0]]}">${elMax[0][0]}象</b>(${D.ELEMENTS[elMax[0][0]]})${elLack.length ? `;缺少${elLack.join('、')}象，即係「${elLack.map(k => D.ELEMENTS[k]).join(';')}」要後天練習，亦可能會被有呢啲特質嘅人吸引。` : '。'}</p>
-    <p class="note">計法：太陽、月亮、上升各 2 分，水金火木土各 1 分。</p></div>
+    <p><b style="color:${EL_COL[elMax[0][0]]}">${elMax[0][0]}象最強</b>：${D.ELEM_BAL[elMax[0][0]].hi}</p>
+    ${elWeak.filter(k => k !== elMax[0][0]).map(k => `<p><b style="color:${EL_COL[k]}">${elLack.includes(k) ? '缺' : '弱'}${k}象</b>：${D.ELEM_BAL[k].lo}</p>`).join('')}
+    <h3 style="font-size:18px;margin-top:6px">三種模式</h3>
+    <div class="bars">${moSort.map(([k, v]) => `<div class="bar"><span>${k}</span><span class="tr"><i style="width:${(v / moTot * 100).toFixed(0)}%"></i></span><span>${v}</span></div>`).join('')}</div>
+    <p><b class="tag">${moSort[0][0]}星座最多</b>(${MODE_SIGNS[moSort[0][0]]})：${D.MODE_BAL[moSort[0][0]].hi}</p>
+    ${moSort[2][1] <= 1 ? `<p><b class="tag">${moSort[2][0]}星座最少</b>(${MODE_SIGNS[moSort[2][0]]})：${D.MODE_BAL[moSort[2][0]].lo}</p>` : ''}
+    <p class="note">計法：太陽、月亮、上升各 2 分，水金火木土各 1 分；天王、海王、冥王係世代星，唔計。</p></div>
+
+    <h3 class="sec-t">近排感情天氣(行運)</h3>
+    <div class="panel stack">
+      <p class="note" style="margin:0">今日(${tr.now.getFullYear()}年${tr.now.getMonth() + 1}月${tr.now.getDate()}日)天空嘅金星、火星、木星、土星，同你本命嘅太陽、月亮、金星形成嘅相位。</p>
+      <div class="tr4">${tr.T.map(t => `<div class="b3"><span class="note">行運${t.n}</span><b style="color:${P_COL[t.id]}">${S(t.sign).n}</b><span class="note">${fmtDeg(t.deg)}${t.retro ? ' · 逆行' : ''}${t.house ? ` · 你第 ${t.house} 宮` : ''}</span></div>`).join('')}</div>
+      <p><b class="hl">${trLead}</b></p>
+      ${tr.hits.length ? `<div class="trh">${tr.hits.map(h => `<p class="k-${h.kind}"><span style="color:${h.A.col}">${h.A.g} ${h.A.n}</span> · ${h.txt} <span class="note">(容許度 ${h.orb.toFixed(1)}°)</span></p>`).join('')}</div>` : ''}
+      <p>${tVen.house ? `行運金星而家喺你第 ${tVen.house} 宮：${D.HOUSES[tVen.house - 1].love}方面最容易有甜蜜事。` : `行運金星而家喺${S(tVen.sign).n}：${S(tVen.sign).love.split('；')[0]}嘅氣氛最受歡迎。`}${tVen.retro ? '金星逆行中：前度、舊情容易浮面，唔適合衝動開始新關係或者大改造型。' : ''}${tr.T[1].retro ? '火星逆行中：行動同慾望容易受阻，吵交後要慢慢修補。' : ''}</p>
+      <p class="note" style="margin:0">行運每日都喺變，金星、火星大約幾星期轉一次星座，木星一年、土星兩年半先轉。</p>
+    </div>
 
     <h3 class="sec-t">關鍵重點</h3>
     <div class="item"><p>${key ? `你盤入面最影響感情嘅相位係<b class="hl">${aspText(key).title}${key.T.n}</b>：${aspText(key).txt}` : `你嘅感情主軸係金星${VS.n}(${VS.kw})配火星${MS.n}(${MS.kw})。`}</p>
-    <p>金星${VS.s} + 月亮${MoS.s}：你被${LOVE_SHORT[ven.sign]}嘅方式吸引，但內心真正需要嘅係「${MoS.need.split(/[；，;,]/)[0]}」。${VS.el !== MoS.el ? '兩者唔同元素——你鍾意嘅類型同令你安心嘅類型可能唔一樣，揀伴侶時兩樣都要睇。' : '兩者同元素，你鍾意嘅同你需要嘅好一致。'}</p></div>
+    <p>金星${VS.s} + 月亮${MoS.s}：你被${LOVE_SHORT[ven.sign]}嘅方式吸引，但內心真正需要嘅係「${MoS.need.split(/[；，;,]/)[0].replace(/^需要/, '')}」。${VS.el !== MoS.el ? '兩者唔同元素——你鍾意嘅類型同令你安心嘅類型可能唔一樣，揀伴侶時兩樣都要睇。' : '兩者同元素，你鍾意嘅同你需要嘅好一致。'}</p></div>
 
     <h3 class="sec-t">建議</h3>
     <div class="item"><ul style="margin:0;padding-inline-start:1.2em">
+      <li>近排：${trLead}</li>
       <li>${EL_TIP[VS.el]}</li>
       <li>${MARS_TIP[MS.el]}</li>
       <li>月亮${MoS.s}：${MoS.test}</li>
@@ -288,7 +360,7 @@ function draw() {
       ${sevSign !== null ? `<li>留意帶有${S(sevSign).n}特質(${S(sevSign).kw})嘅人，佢哋多數會成為你重要嘅伴侶或者合作夥伴。</li>` : '<li>補返出生時間，可以睇埋上升同夫妻宮。</li>'}
     </ul></div>
     <div class="row" id="as-ai"></div>
-    <p class="note">星盤係自我了解嘅工具，唔係命定。計算用 astronomy-engine,宮位用整宮制，上升用平均黃赤交角計算，誤差一般少於 0.1°。</p>
+    <p class="note">星盤係自我了解嘅工具，唔係命定。計算用 astronomy-engine，宮位用整宮制，上升用平均黃赤交角計算，誤差一般少於 0.1°。</p>
   </div>`;
 
   const wEl = F.$('#as-wheel', body);
@@ -301,7 +373,8 @@ function draw() {
   const aiBody = `出生：${b.dateStr} ${c.noTime ? '時間不詳' : b.p.time}(${b.p.city})
 ${c.pl.map(p => `${p.n}：${S(p.sign).n} ${fmtDeg(p.deg)}${p.house ? ' 第' + p.house + '宮' : ''}${p.retro ? ' 逆行' : ''}`).join('\n')}
 ${c.am ? `上升：${asc.n} ${fmtDeg(c.am.asc % 30)}；天頂：${S(Math.floor(c.am.mc / 30)).n}；第七宮：${S(sevSign).n}(宮主星${ruler.n}落${S(ruler.sign).n})` : '冇出生時間，冇宮位'}
-主要相位：${c.asp.slice(0, 12).map(a => `${a.A.n}${a.T.n}${a.B.n}(${a.orb.toFixed(1)}°)`).join('、')}`;
+主要相位：${c.asp.slice(0, 12).map(a => `${a.A.n}${a.T.n}${a.B.n}(${a.orb.toFixed(1)}°)`).join('、')}
+今日行運：${tr.T.map(t => `${t.n}${S(t.sign).n}${fmtDeg(t.deg)}${t.retro ? '逆行' : ''}`).join('、')}${tr.hits.length ? '；觸及本命：' + tr.hits.map(h => `行運${h.t.n}${h.A.n}本命${h.np.n}`).join('、') : ''}`;
   F.$('#as-ai', body).appendChild(F.aiButton(() => F.aiPrompt({ method: '西洋星盤(整宮制)', question: '我嘅星盤顯示我係點樣嘅人？感情上我適合咩人、要留意乜？', context: F.profileLine('me').replace(/<[^>]+>/g, ''), body: aiBody })));
 
   const hk = `${b.dateStr}|${b.p.time}|${b.p.city}|${c.noTime}`;

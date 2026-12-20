@@ -1,5 +1,5 @@
 /* 求籤 · 搖籤筒 → 擲聖杯確認 → 解籤
-   籤文係本 app 自己創作(js/qian-data.js),唔係任何廟宇嘅靈籤。 */
+   籤文係本 app 自己創作（js/qian-data.js），唔係任何廟宇嘅靈籤。 */
 (function(){
 'use strict';
 const D = window.QIAN_DATA;
@@ -9,8 +9,30 @@ const MAX_DRAW = 3;
 
 const CN = '〇一二三四五六七八九';
 const cn = n => n <= 10 ? (n === 10 ? '十' : CN[n]) : n < 20 ? '十' + (n % 10 ? CN[n % 10] : '') : CN[Math.floor(n / 10)] + '十' + (n % 10 ? CN[n % 10] : '');
-const FIELD = { love: '感情', work: '事業 / 學業', money: '財運', health: '健康', home: '家宅 / 出行' };
-const TOPIC_FIELD = { love: 'love', work: 'work', study: 'work', money: 'money', health: 'health' };
+const FIELD = { single: '單身', partner: '有伴', back: '復合', work: '事業', money: '財運', study: '學業', health: '健康', home: '家宅', travel: '出行', lost: '尋物', dispute: '是非' };
+const ALL_F = Object.keys(FIELD);
+const RX = {
+  single: /單身|脫單|桃花|識到|識人|遇到|暗戀|表白|曖昧|有冇人|新對象|追求|追佢|追到/,
+  partner: /男朋友|女朋友|男友|女友|老公|老婆|另一半|伴侶|拍拖|結婚|求婚|同居|婚姻|我哋/,
+  lost: /唔見|遺失|失物|搵返|搵唔到|跌咗|丟咗|不見|搵唔番|搵番/,
+  dispute: /是非|小人|官非|官司|訴訟|糾紛|被人講|投訴|爭拗|爭執|告/,
+  home: /屋企|家宅|家人|裝修|搬屋|搬家|風水|買樓|租屋/,
+  travel: /旅行|旅遊|出行|出國|行程|出差|公幹|飛去|移民|交流團/
+};
+/* 問題 → 先睇邊幾方面 */
+function focusKeys(a) {
+  const q = a.q || '';
+  let k = [];
+  if (RX.lost.test(q)) k.push('lost');
+  if (RX.dispute.test(q)) k.push('dispute');
+  if (a.topic === 'love') {
+    const lv = a.back ? ['back', 'partner', 'single'] : RX.single.test(q) && !RX.partner.test(q) ? ['single', 'partner', 'back'] : RX.partner.test(q) ? ['partner', 'back', 'single'] : ['single', 'partner', 'back'];
+    k.push(...lv);
+  } else if (a.topic !== 'general') k.push(a.topic);
+  if (RX.home.test(q) && !k.includes('home')) k.push('home');
+  if (RX.travel.test(q) && !k.includes('travel')) k.push('travel');
+  return k;
+}
 const GRADE_COL = { '上上': '#f2c879', '上吉': '#f2c879', '中吉': '#7fd6c2', '中平': '#b8abd6', '下': '#ff7a7a' };
 
 const CSS = `
@@ -57,6 +79,18 @@ const CSS = `
 #v-qian .qn-title{text-align:center;color:var(--rose);font-family:var(--serif);font-size:18px;letter-spacing:.3em}
 #v-qian .qn-story{text-align:center;color:var(--mute);font-size:15px;max-width:46ch;margin:10px auto 0}
 #v-qian .qn-facet b{color:var(--rose);font-weight:500}
+#v-qian .qn-mean{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+#v-qian .qn-mean li{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:14px;align-items:baseline;padding:8px 0;border-bottom:1px dashed var(--line)}
+#v-qian .qn-mean li:last-child{border-bottom:0}
+#v-qian .qn-mean .pl{font-family:var(--serif);color:var(--gold);font-size:17px;letter-spacing:.08em}
+@media(max-width:560px){#v-qian .qn-mean li{grid-template-columns:1fr;gap:2px}}
+#v-qian .qn-tale{position:relative;font-family:var(--serif);line-height:1.95;font-size:16px;padding-inline-start:18px;border-inline-start:2px solid #f2c87955;margin:0}
+#v-qian .qn-fgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));margin-top:6px}
+#v-qian .qn-f{background:#ffffff08;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+#v-qian .qn-f h5{margin:0 0 4px;font-size:13px;letter-spacing:.12em;color:var(--gold);font-weight:500}
+#v-qian .qn-f p{margin:0;line-height:1.75}
+#v-qian .qn-f.key{border-color:#ff8fa866;background:#ff8fa80d}
+#v-qian .qn-f.key h5{color:var(--rose)}
 #v-qian details.item>summary{cursor:pointer;font-weight:500}
 #v-qian details.item[open]>summary{margin-bottom:6px}
 `;
@@ -88,7 +122,7 @@ function tubeSVG() {
   </g>
 </svg>`;
 }
-/* 筊杯:flat = 平面向上(陽),否則凸面向上(陰) */
+/* 筊杯：flat = 平面向上（陽），否則凸面向上（陰） */
 function cupSVG(flat, flip) {
   const tr = flip ? 'transform="translate(86 0) scale(-1 1)"' : '';
   const body = flat
@@ -100,19 +134,64 @@ function cupSVG(flat, flip) {
 }
 
 /* ---------- 文字 ---------- */
+const LEAD = {
+  yesno: [
+    ['好大機會「會」，而且結果理想。', '籤意好正面：會成，放膽去。', '答案偏向「得」，天時地利都喺你嗰邊。'],
+    ['機會幾大，方向正面。', '傾向「會」，順住勢行就得。', '有好機會，唔好猶豫太耐。'],
+    ['有機會，但要你出力配合。', '會成，但唔係自己發生，要你行多一步。', '可以，不過要耐性同努力。'],
+    ['未有定數，睇你接落嚟點做。', '一半一半，關鍵喺你點揀。', '暫時睇唔清，等多啲資訊先決定。'],
+    ['暫時唔會順，唔好硬推。', '而家唔係時候，退一步好過撞板。', '籤意勸你停一停，條件未齊。']
+  ],
+  feel: [
+    ['對方對你好有好感，心意正面。', '佢心入面有你，而且好明顯。', '對方同你有感應，你冇諗多。'],
+    ['對方對你有好感，只係表達得含蓄。', '佢在乎你，但需要你俾多啲安全感。', '對方有意思，等緊一個合適時機。'],
+    ['對方有感覺，但仲有顧慮。', '佢對你有好感，亦有啲現實上嘅擔心。', '對方心意未定，好感同猶豫並存。'],
+    ['對方心情矛盾，未決定。', '佢自己都未清楚，唔好過度解讀。', '對方而家諗緊其他事，心未放喺感情度。'],
+    ['對方而家心唔喺呢度，唔好期望太多。', '佢暫時俾唔到你想要嘅回應。', '對方有距離，先照顧好自己。']
+  ],
+  back: [
+    ['復合機會好大，雙方都有心。', '緣分未斷，主動聯絡會有好回應。', '舊情仲喺度，坦誠講清楚就有機會。'],
+    ['有復合嘅機會，但要慢慢重建。', '對方有回頭嘅念頭，唔好心急。', '機會唔細，先由朋友式嘅聯絡開始。'],
+    ['有一半機會，要先處理返當初嘅問題。', '有空間，但要雙方都肯改。', '可以試，但唔可以用返舊模式相處。'],
+    ['未有定數，舊問題未解決之前唔好急。', '對方未準備好，你都未必諗清楚。', '暫時睇唔清，先做好自己。'],
+    ['而家復合機會低，先照顧好自己。', '對方已經向前行，放低先係對自己好。', '而家追只會推得更遠，先停一停。']
+  ],
+  when: [
+    ['好快，就喺近期。', '時機已到，一兩個月內會見到。', '就嚟，準備好迎接。'],
+    ['唔使等好耐，時機漸熟。', '大約一季之內會有動靜。', '快嚟，但仲要少少耐性。'],
+    ['要等一段時間，唔好心急。', '要等條件齊，大約半年內慢慢成形。', '唔係即刻，但會嚟。'],
+    ['仲未到時候，先做好準備。', '時機未成熟，等多一陣先。', '暫時未見，唔好計日子。'],
+    ['短期內未見，宜先放低。', '而家唔係時候，遲啲再問。', '近期唔會有，專注其他事先。']
+  ],
+  gen: [
+    ['{t}：大吉，好事臨門。', '{t}：上上之兆，把握機會。', '{t}：運勢極好，放膽向前。'],
+    ['{t}：吉，順勢可成。', '{t}：好運幫你，順住行就得。', '{t}：形勢向好，可以主動啲。'],
+    ['{t}：小吉，要配合努力。', '{t}：有運但要出力。', '{t}：穩中向好，一步步嚟。'],
+    ['{t}：平，好壞睇你點做。', '{t}：唔好唔壞，關鍵在你。', '{t}：平穩中有變數，小心處理。'],
+    ['{t}：有阻滯，宜守宜退。', '{t}：暫時唔順，保存實力。', '{t}：而家要慢，唔好硬推。']
+  ],
+  choice: [
+    ['揀向前、主動嗰邊。', '揀你心入面最想要嗰個，籤意支持你。'],
+    ['揀向前、主動嗰邊。', '揀有發展、令你成長嗰個。'],
+    ['揀穩陣、有把握嗰邊。', '揀你準備得最好嗰個。'],
+    ['揀穩陣、有把握嗰邊。', '兩邊都未明朗，揀可以回頭嗰個。'],
+    ['暫時兩邊都唔好急住揀。', '而家揀容易錯，等一等先。']
+  ]
+};
 function lead(a, q) {
-  const g = q.g;
-  const idx = { '上上': 0, '上吉': 1, '中吉': 2, '中平': 3, '下': 4 }[g];
-  const t = F.TOPIC[a.topic] || '整體';
-  if (a.back && a.topic === 'love') return ['復合機會好大,雙方都有心。', '有復合嘅機會,但要慢慢重建。', '有一半機會,要先處理返當初嘅問題。', '未有定數,舊問題未解決之前唔好急。', '而家復合機會低,先照顧好自己。'][idx];
+  const idx = { '上上': 0, '上吉': 1, '中吉': 2, '中平': 3, '下': 4 }[q.g];
+  const fk = focusKeys(a);
+  const t = a.topic === 'general' && fk.length ? FIELD[fk[0]] : (F.TOPIC[a.topic] || '整體');
+  const pk = arr => arr[(q.n * 7 + idx) % arr.length];
+  if (a.back && a.topic === 'love') return pk(LEAD.back[idx]);
   const intent = a.intent === 'how' && /(點樣|如何|怎樣)[?？]?$/.test(a.q) && !/我(應該|可以|要)/.test(a.q) ? 'general' : a.intent;
   switch (intent) {
-    case 'yesno': return ['好大機會「會」,而且結果理想。', '機會幾大,方向正面。', '有機會,但要你出力配合。', '未有定數,睇你接落嚟點做。', '暫時唔會順,唔好硬推。'][idx];
-    case 'feel': return ['對方對你好有好感,心意正面。', '對方對你有好感,只係表達得含蓄。', '對方有感覺,但仲有顧慮。', '對方心情矛盾,未決定。', '對方而家心唔喺呢度,唔好期望太多。'][idx];
-    case 'when': return ['好快,就喺近期。', '唔使等好耐,時機漸熟。', '要等一段時間,唔好心急。', '仲未到時候,先做好準備。', '短期內未見,宜先放低。'][idx];
-    case 'how': return '籤文建議:' + q.advice;
-    case 'choice': return idx <= 1 ? '揀向前、主動嗰邊。' : idx <= 3 ? '揀穩陣、有把握嗰邊。' : '暫時兩邊都唔好急住揀。';
-    default: return `${t}:${D.GRADES[g].desc}。`;
+    case 'yesno': return pk(LEAD.yesno[idx]);
+    case 'feel': return pk(LEAD.feel[idx]);
+    case 'when': return pk(LEAD.when[idx]);
+    case 'how': return '籤文建議：' + q.advice;
+    case 'choice': return pk(LEAD.choice[idx]);
+    default: return pk(LEAD.gen[idx]).replace('{t}', t);
   }
 }
 
@@ -123,25 +202,25 @@ function render(r) {
   root = r;
   if (!document.getElementById('qn-style')) { const s = document.createElement('style'); s.id = 'qn-style'; s.textContent = CSS; document.head.appendChild(s); }
   root.innerHTML = `
-  <div class="head"><h2>求籤</h2><p>心入面默念問題,搖籤筒搖出一支籤,再擲筊杯問「係咪呢支」。一平一凸係聖杯,先算確認;唔係就重新搖,最多三次。</p></div>
+  <div class="head"><h2>求籤</h2><p>心入面默念問題，搖籤筒搖出一支籤，再擲筊杯問「係咪呢支」。一平一凸係聖杯，先算確認；唔係就重新搖，最多三次。</p></div>
   <div class="panel stack">
-    <label class="field"><span>你想問咩?</span><textarea id="qn-q" placeholder="例如:我同佢今年有冇機會一齊?"></textarea></label>
-    <label class="field"><span>背景(可選)</span><textarea id="qn-ctx" placeholder="例如:我哋係舊同學,最近再聯絡返"></textarea></label>
+    <label class="field"><span>你想問咩？</span><textarea id="qn-q" placeholder="例如：我同佢今年有冇機會一齊？"></textarea></label>
+    <label class="field"><span>背景（可選）</span><textarea id="qn-ctx" placeholder="例如：我哋係舊同學，最近再聯絡返"></textarea></label>
   </div>
   <div class="panel">
     <div class="qn-stage">
       <div>${tubeSVG()}</div>
       <div class="qn-side">
         <div class="qn-dots" aria-label="搖籤次數">${Array.from({ length: MAX_DRAW }, () => '<i></i>').join('')}</div>
-        <div class="qn-status" id="qn-status" aria-live="polite">誠心默念,準備搖籤</div>
-        <div class="qn-sub" id="qn-sub">講清楚自己個名、想問嘅事,然後撳「搖籤」。</div>
+        <div class="qn-status" id="qn-status" aria-live="polite">誠心默念，準備搖籤</div>
+        <div class="qn-sub" id="qn-sub">講清楚自己個名、想問嘅事，然後撳「搖籤」。</div>
         <div class="qn-cups" id="qn-cups" hidden></div>
         <div class="row qn-btns">
           <button class="btn rose" id="qn-shake" type="button">搖籤</button>
           <button class="btn" id="qn-cup" type="button" hidden>擲杯</button>
           <button class="btn ghost small" id="qn-reset" type="button" hidden>重新求籤</button>
         </div>
-        <p class="note" style="margin:0">本 app 嘅 60 支籤文係原創,唔係觀音靈籤或者任何廟宇嘅籤。</p>
+        <p class="note" style="margin:0">本 app 嘅 60 支籤文係原創，唔係觀音靈籤或者任何廟宇嘅籤。</p>
       </div>
     </div>
   </div>
@@ -161,8 +240,8 @@ function dots() { F.$$('.qn-dots i', root).forEach((d, i) => { d.className = i <
 function reset() {
   st = { draw: 0, cur: null, busy: false, phase: 'idle' };
   $('#qn-pick').classList.remove('up'); $('#qn-pick-n').textContent = '';
-  $('#qn-status').textContent = '誠心默念,準備搖籤';
-  $('#qn-sub').textContent = '講清楚自己個名、想問嘅事,然後撳「搖籤」。';
+  $('#qn-status').textContent = '誠心默念，準備搖籤';
+  $('#qn-sub').textContent = '講清楚自己個名、想問嘅事，然後撳「搖籤」。';
   $('#qn-cups').hidden = true; $('#qn-cups').innerHTML = '';
   $('#qn-shake').hidden = false; $('#qn-shake').disabled = false; $('#qn-shake').textContent = '搖籤';
   $('#qn-cup').hidden = true; $('#qn-reset').hidden = true;
@@ -185,7 +264,7 @@ async function shake() {
   pick.classList.add('up');
   await F.sleep(reduce ? 30 : 700);
   $('#qn-status').textContent = `跌咗第${cn(st.cur.n)}籤出嚟`;
-  $('#qn-sub').textContent = '擲筊杯問一問:係咪呢一支?';
+  $('#qn-sub').textContent = '擲筊杯問一問：係咪呢一支？';
   $('#qn-shake').hidden = true; $('#qn-cup').hidden = false; $('#qn-cup').disabled = false;
   dots(); st.busy = false;
 }
@@ -203,25 +282,25 @@ async function throwCups() {
   const holy = a !== b;
   if (holy) {
     st.phase = 'done'; st.ok = true; dots();
-    $('#qn-status').textContent = '聖杯!一平一凸,確認係呢支籤';
+    $('#qn-status').textContent = '聖杯！一平一凸，確認係呢支籤';
     $('#qn-sub').textContent = '下面係籤文同解讀。';
     $('#qn-cup').hidden = true; $('#qn-reset').hidden = false;
     st.busy = false; await F.sleep(reduce ? 0 : 500); show(true);
     return;
   }
-  const kind = a ? '笑杯(兩個平面向上)' : '陰杯(兩個凸面向上)';
-  const why = a ? '傳統講法係「笑而不答」:可能問題未問清楚,或者答案你心中有數。' : '傳統講法係「唔係呢支」:時機或者籤唔啱。';
+  const kind = a ? '笑杯（兩個平面向上）' : '陰杯（兩個凸面向上）';
+  const why = a ? '傳統講法係「笑而不答」：可能問題未問清楚，或者答案你心中有數。' : '傳統講法係「唔係呢支」：時機或者籤唔啱。';
   if (st.draw >= MAX_DRAW) {
     st.phase = 'done'; st.ok = false; dots();
-    $('#qn-status').textContent = `${kind},三次都未得聖杯`;
-    $('#qn-sub').textContent = '傳統上會建議改日再問,或者將問題問得具體啲。以下照第三支籤作參考。';
+    $('#qn-status').textContent = `${kind}，三次都未得聖杯`;
+    $('#qn-sub').textContent = '傳統上會建議改日再問，或者將問題問得具體啲。以下照第三支籤作參考。';
     $('#qn-cup').hidden = true; $('#qn-reset').hidden = false;
     st.busy = false; await F.sleep(reduce ? 0 : 500); show(false);
     return;
   }
   st.phase = 'retry';
   $('#qn-status').textContent = kind;
-  $('#qn-sub').textContent = `${why}請重新搖籤(第 ${st.draw + 1} / ${MAX_DRAW} 次)。`;
+  $('#qn-sub').textContent = `${why}請重新搖籤（第 ${st.draw + 1} / ${MAX_DRAW} 次）。`;
   $('#qn-cup').hidden = true; $('#qn-shake').hidden = false; $('#qn-shake').disabled = false; $('#qn-shake').textContent = '重新搖籤';
   st.busy = false;
 }
@@ -230,45 +309,42 @@ function show(confirmed) {
   const q = st.cur, qs = $('#qn-q').value.trim(), ctx = $('#qn-ctx').value.trim();
   const a = F.analyze(qs);
   const L = lead(a, q);
-  const f = TOPIC_FIELD[a.topic];
-  const order = f ? [f, ...['love', 'work', 'money', 'health', 'home'].filter(x => x !== f)] : ['love', 'work', 'money', 'health', 'home'];
+  const keys = focusKeys(a).filter(k => q[k]);
   const gcol = GRADE_COL[q.g];
-  const worry = a.worry ? '<p class="note">你好似有啲擔心。籤文係提醒同方向,唔係判決;揀一件今日做得到嘅小事開始就好。</p>' : '';
-  const note = confirmed ? '' : '<p class="note">今次三次都未得聖杯,呢支籤只作參考。</p>';
-  let backTxt = '';
-  if (a.back && a.topic === 'love') backTxt = `<p class="qn-facet"><b>問復合:</b>${esc({ '上上': '緣分未斷,雙方都有返轉頭嘅心,主動聯絡會有好回應。', '上吉': '有機會,但要誠意同耐性,唔好一開口就要求返到從前。', '中吉': '有啲機會,不過要先改善當初分開嘅原因。', '中平': '未明朗,對方未必諗緊同一件事;先做朋友,睇下反應。', '下': '機會低,對方心思已經唔喺度;放低先係對自己好。' }[q.g])}</p>`;
+  const worry = a.worry ? '<p class="note">你好似有啲擔心。籤文係提醒同方向，唔係判決；揀一件今日做得到嘅小事開始就好。</p>' : '';
+  const note = confirmed ? '' : '<p class="note">今次三次都未得聖杯，呢支籤只作參考。</p>';
+  const fc = (k, key) => `<div class="qn-f${key ? ' key' : ''}"><h5>${FIELD[k]}</h5><p>${esc(q[k])}</p></div>`;
 
   let html = `<div class="answer"><div class="lead">${esc(L)}</div><p>第${cn(q.n)}籤 · ${q.g} · 〈${esc(q.title)}〉——${esc(q.jie)}</p>${note}${worry}</div>`;
   html += `<div class="qn-slip">
     <div class="qn-slip-h"><div class="qn-no">第${cn(q.n)}籤<small>問卜原創籤 · 共六十首</small></div><div class="qn-seal" style="color:${gcol}">${q.g.length === 1 ? q.g : q.g[0] + '<br>' + q.g[1]}</div></div>
     <div class="qn-title">〈${esc(q.title)}〉</div>
     <div class="qn-poem" lang="zh-HK"><div>${q.poem.map(l => `<span>${esc(l)}</span>`).join('')}</div></div>
-    <p class="qn-story">籤中意象:${esc(q.story)}</p>
+    <p class="qn-story">籤中意象：${esc(q.story)}</p>
   </div>`;
-  html += `<div class="item"><span class="tag">解曰</span><p>${esc(q.jie)}</p></div>`;
-  if (f) {
-    html += `<h3 class="sec-t">${FIELD[f]}</h3><div class="item"><p class="qn-facet">${esc(q[f])}</p>${f === 'love' ? backTxt : ''}</div>`;
-    html += `<details class="item"><summary>其他方面</summary>${order.slice(1).map(k => `<p class="qn-facet"><b>${FIELD[k]}:</b>${esc(q[k])}</p>`).join('')}</details>`;
+  if (q.meaning) html += `<h3 class="sec-t">籤意 · 逐句講</h3><div class="item"><ol class="qn-mean">${q.poem.map((l, i) => `<li><span class="pl">${esc(l)}</span><span>${esc(q.meaning[i])}</span></li>`).join('')}</ol></div>`;
+  if (q.tale) html += `<h3 class="sec-t">典故</h3><div class="item"><p class="qn-tale">${esc(q.tale)}</p><p class="note" style="margin-bottom:0">典故為本 app 原創寓言，用嚟幫你代入籤意。</p></div>`;
+  html += `<div class="item"><span class="tag">解曰</span><p>${esc(q.jie)}</p>${a.topic === 'love' || !keys.length ? `<p class="qn-facet"><b>感情總論：</b>${esc(q.love)}</p>` : ''}</div>`;
+  const rest = ALL_F.filter(k => !keys.includes(k) && q[k]);
+  if (keys.length) {
+    html += `<h3 class="sec-t">你問嘅方面</h3><div class="qn-fgrid">${keys.map(k => fc(k, true)).join('')}</div>`;
+    html += `<details class="item"><summary>其他方面（${rest.length}）</summary><div class="qn-fgrid">${rest.map(k => fc(k)).join('')}</div></details>`;
   } else {
-    html += `<h3 class="sec-t">各方面</h3><div class="item">${order.map(k => `<p class="qn-facet"><b>${FIELD[k]}:</b>${esc(q[k])}</p>`).join('')}${backTxt}</div>`;
+    html += `<h3 class="sec-t">各方面</h3><div class="qn-fgrid">${rest.map(k => fc(k)).join('')}</div>`;
   }
-  html += `<h3 class="sec-t">建議</h3><div class="item"><p>${esc(q.advice)}</p><p class="note">籤品:${q.g}(${esc(D.GRADES[q.g].desc)})。${q.g === '下' || q.g === '中平' ? '下籤、平籤唔代表壞事一定發生,而係提你而家要小心、要調整。' : '好籤都要靠行動先會成真。'}</p></div>`;
-  html += `<div class="row" id="qn-ai"></div><p class="note">求籤係幫你整理思緒同反思嘅工具,唔係預言。</p>`;
+  html += `<h3 class="sec-t">建議</h3><div class="item"><p>${esc(q.advice)}</p><p class="note">籤品：${q.g}（${esc(D.GRADES[q.g].desc)}）。${q.g === '下' || q.g === '中平' ? '下籤、平籤唔代表壞事一定發生，而係提你而家要小心、要調整。' : '好籤都要靠行動先會成真。'}</p></div>`;
+  html += `<div class="row" id="qn-ai"></div><p class="note">求籤係幫你整理思緒同反思嘅工具，唔係預言。</p>`;
   const out = $('#qn-out'); out.innerHTML = html; out.hidden = false;
-  const body = `求籤方法:搖籤筒,擲筊杯${confirmed ? '得聖杯確認' : '三次未得聖杯(只作參考)'}
-籤號:第${q.n}籤(${q.g})〈${q.title}〉
-籤詩:${q.poem.join(',')}。
-籤中意象:${q.story}
-解曰:${q.jie}
-感情:${q.love}
-事業:${q.work}
-財運:${q.money}
-健康:${q.health}
-家宅/出行:${q.home}
-建議:${q.advice}
-(註:呢支係「問卜」app 原創籤文,唔係廟宇靈籤。)`;
+  const body = `求籤方法：搖籤筒，擲筊杯${confirmed ? '得聖杯確認' : '三次未得聖杯（只作參考）'}
+籤號：第${q.n}籤（${q.g}）〈${q.title}〉
+籤詩：${q.poem.join('，')}。
+${q.meaning ? '籤意：' + q.meaning.join('') + '\n' : ''}典故：${q.tale || q.story}
+解曰：${q.jie}
+${(keys.length ? keys : ALL_F).filter(k => q[k]).map(k => `${FIELD[k]}：${q[k]}`).join('\n')}
+建議：${q.advice}
+（註：呢支係「問卜」app 原創籤文，唔係廟宇靈籤。）`;
   $('#qn-ai').appendChild(F.aiButton(() => F.aiPrompt({ method: '求籤', question: qs, context: ctx, body })));
-  F.history.add({ method: '求籤', title: qs || '(冇寫問題)', summary: `第${q.n}籤 ${q.g}〈${q.title}〉${confirmed ? '' : '(未得聖杯)'}\n${L}` });
+  F.history.add({ method: '求籤', title: qs || '（冇寫問題）', summary: `第${q.n}籤 ${q.g}〈${q.title}〉${confirmed ? '' : '（未得聖杯）'}\n${L}` });
   out.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -278,6 +354,6 @@ const ICON = `<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24
 <path d="M14 21h20l-2 19q-8 3-16 0z" fill="#ff8fa8"/><ellipse cx="24" cy="21" rx="10" ry="2.4" fill="#b8abd6"/>
 <rect x="14.6" y="25" width="18.8" height="1.6" fill="#f2c879"/></svg>`;
 
-F.register({ id: 'qian', name: '求籤', desc: '搖籤筒、擲聖杯,六十首原創籤詩解你心中事。', icon: ICON, render, onShow: prefill });
-F._qian = { lead, cn };
+F.register({ id: 'qian', name: '求籤', desc: '搖籤筒、擲聖杯，六十首原創籤詩解你心中事。', icon: ICON, render, onShow: prefill });
+F._qian = { lead, cn, focusKeys };
 })();
